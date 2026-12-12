@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -108,5 +109,42 @@ func TestPortfolioFormValidate(t *testing.T) {
 	f = PortfolioForm{Namn: strings.Repeat("å", 50)}
 	if errs := f.validate(); errs != nil {
 		t.Errorf("50 characters should fit Namn: %q", errs)
+	}
+}
+
+// noID is a result without LastInsertId, like the ODBC driver's.
+type noID struct{}
+
+func (noID) LastInsertId() (int64, error) { return 0, errors.New("not implemented") }
+func (noID) RowsAffected() (int64, error) { return 1, nil }
+
+// TestLastIDFallback covers the path the ODBC driver takes: no
+// LastInsertId, so the new row's counter is read back with Max().
+func TestLastIDFallback(t *testing.T) {
+	if dbFileName != "HEMAKTIE.sqlite" {
+		t.Skip("needs the SQLite build")
+	}
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "HEMAKTIE.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE "Portföljer" ("PortföljID" INTEGER PRIMARY KEY AUTOINCREMENT, "Namn" TEXT);
+		INSERT INTO "Portföljer" VALUES (70, 'Senare'), (5, 'Ny')`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO "Portföljer" ("PortföljID", "Namn") VALUES (71, 'Ny')`); err != nil {
+		t.Fatal(err)
+	}
+	// SQLite has no @@IDENTITY, so this also checks that a failing
+	// @@IDENTITY falls through to Max().
+	if id := lastID(ctx, tx, noID{}, "Portföljer", "PortföljID", `[Namn] = ?`, "Ny"); id != 71 {
+		t.Errorf("lastID = %d, want 71", id)
 	}
 }

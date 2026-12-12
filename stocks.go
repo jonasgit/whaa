@@ -208,19 +208,30 @@ func createStock(ctx context.Context, db *sql.DB, f StockForm) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	id := lastID(ctx, tx, res)
+	id := lastID(ctx, tx, res, "Aktier", "AktieID", `[Namn] = ?`, f.Namn)
 	return id, tx.Commit()
 }
 
-// lastID returns the counter value of the row just inserted, or 0.
-func lastID(ctx context.Context, tx *sql.Tx, res sql.Result) int64 {
-	if id, err := res.LastInsertId(); err == nil {
+// lastID returns the counter value of the row just inserted into table, or
+// 0 if it cannot be found.
+//
+// SQLite reports it through LastInsertId. The ODBC driver does not implement
+// that, and Jet's @@IDENTITY answers 0 for HEMAKTIE.MDB (a Jet 1.x file,
+// opened through the Jet 4.0 ISAM). So the fallback is the highest value of
+// the counter column among rows matching where (the values just inserted),
+// read in the same transaction: counters only grow, so that is the new row.
+func lastID(ctx context.Context, tx *sql.Tx, res sql.Result, table, idCol, where string, args ...any) int64 {
+	if id, err := res.LastInsertId(); err == nil && id > 0 {
 		return id
 	}
-	// The ODBC driver does not implement LastInsertId; Jet answers
-	// @@IDENTITY on the same connection.
 	var v any
 	if tx.QueryRowContext(ctx, `SELECT @@IDENTITY`).Scan(&v) == nil {
+		if id := toInt(v); id > 0 {
+			return id
+		}
+	}
+	q := fmt.Sprintf(`SELECT Max([%s]) FROM [%s] WHERE %s`, idCol, table, where)
+	if tx.QueryRowContext(ctx, q, args...).Scan(&v) == nil {
 		return toInt(v)
 	}
 	return 0

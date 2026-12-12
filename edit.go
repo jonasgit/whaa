@@ -95,7 +95,7 @@ func createPortfolio(ctx context.Context, db *sql.DB, f PortfolioForm) (int64, e
 	if err != nil {
 		return 0, err
 	}
-	id := lastID(ctx, tx, res)
+	id := lastID(ctx, tx, res, "Portföljer", "PortföljID", `[Namn] = ?`, f.Namn)
 	return id, tx.Commit()
 }
 
