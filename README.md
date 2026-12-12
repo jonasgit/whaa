@@ -2,8 +2,8 @@
 
 A small web server that shows a summary of the portfolios in the HEMAKTIE
 database (from HEMAKTIE.EXE) and opens it in the default browser. Portfolios,
-securities and transactions can also be created and deleted, and prices
-added, changed and deleted, as in HEMAKTIE.EXE.
+securities and transactions can also be created and deleted, transactions
+changed, and prices added, changed and deleted, as in HEMAKTIE.EXE.
 
 | build | reads | driver |
 |---|---|---|
@@ -127,7 +127,7 @@ One difference: the sum here leaves out dividend rows (`Typ` 2), where
 them, so it never deletes a security that has paid a dividend, even after it
 has all been sold.
 
-## Creating and deleting transactions
+## Creating, changing and deleting transactions
 
 **Affärer** (on each portfolio) lists the portfolio's transactions
 (`Affärer`) per security, oldest first.
@@ -147,6 +147,16 @@ and notes. As in the original:
 Here the number must also be above 0, except for a split, and the date is
 required. The holding a sale is checked against leaves out dividend rows,
 like the delete check for securities (HEMAKTIE.EXE counts them).
+
+**Ändra** on a transaction works like double-clicking it in HEMAKTIE.EXE:
+the same form, filled in, with the portfolio and security locked (they
+cannot be changed, as in the original). The same checks apply as for a new
+transaction, and type, number, price, costs, date and notes are saved
+(with `Ikon` set again for the type). Unlike the original, a sale's number
+is shown as a positive number, and the sale check leaves out the
+transaction being changed (the original counts its old number in the
+holding). A `Nordnet-id:` line in the notes is kept even if it is removed
+in the form, so the transaction is still recognised when importing again.
 
 **Radera** on a transaction, or **Radera alla** on a security in the
 portfolio, asks with the original's question and then runs

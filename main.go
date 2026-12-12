@@ -1,7 +1,8 @@
 // Command hemaktie serves a summary of the portfolios in the HEMAKTIE
 // database and opens it in the default browser. Portfolios, securities and
-// transactions can be created and deleted from the page, and prices added,
-// changed and deleted, as in HEMAKTIE.EXE (see edit.go, stocks.go, transactions.go and kurser.go).
+// transactions can be created and deleted from the page, transactions
+// changed, and prices added, changed and deleted, as in HEMAKTIE.EXE (see
+// edit.go, stocks.go, transactions.go and kurser.go).
 // Transactions can also be imported from Nordnet (nordnet.go).
 //
 // 32-bit Windows builds read HEMAKTIE.MDB through the Microsoft Access ODBC
@@ -91,6 +92,8 @@ func main() {
 	mux.HandleFunc("GET /portfoljer/{id}/affarer", app.serveTrans)
 	mux.HandleFunc("GET /affarer/ny", app.serveNewTrans)
 	mux.HandleFunc("POST /affarer", app.createTrans)
+	mux.HandleFunc("GET /affarer/{id}/andra", app.serveEditTrans)
+	mux.HandleFunc("POST /affarer/{id}/andra", app.editTrans)
 	mux.HandleFunc("GET /affarer/{id}/radera", app.serveDeleteTrans)
 	mux.HandleFunc("POST /affarer/{id}/radera", app.deleteTrans)
 	mux.HandleFunc("GET /portfoljer/{id}/aktier/{aktie}/radera", app.serveDeleteStockTrans)
@@ -461,6 +464,61 @@ func (a *app) createTrans(w http.ResponseWriter, r *http.Request) {
 		target = fmt.Sprintf("/portfoljer/%d/affarer#t%d", f.PortfoljID, id)
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (a *app) serveEditTrans(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	f, err := editTransForm(r.Context(), a.db, id)
+	if errors.Is(err, errNoTrans) {
+		http.Error(w, "Affären finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	a.renderTransForm(w, r, http.StatusOK, f, nil)
+}
+
+func (a *app) editTrans(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok || !a.checkToken(w, r) {
+		return
+	}
+	// The portfolio and security cannot be changed, as in the original.
+	f, err := editTransForm(r.Context(), a.db, id)
+	if errors.Is(err, errNoTrans) {
+		http.Error(w, "Affären finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	f.Typ = formInt(r, "typ", -1)
+	f.Antal, f.Pris, f.Kommission = r.PostFormValue("antal"), r.PostFormValue("pris"), r.PostFormValue("kommission")
+	f.Datum, f.Anteckningar = r.PostFormValue("datum"), r.PostFormValue("anteckningar")
+	errs, err := f.validate(r.Context(), a.db)
+	if err != nil {
+		errs = []string{"Kunde inte läsa databasen: " + err.Error()}
+	}
+	if len(errs) > 0 {
+		a.renderTransForm(w, r, http.StatusUnprocessableEntity, f, errs)
+		return
+	}
+	switch err := updateTrans(r.Context(), a.db, f); {
+	case errors.Is(err, errNoTrans):
+		http.Error(w, "Affären finns inte.", http.StatusNotFound)
+	case err != nil:
+		log.Printf("change transaction %d: %v", id, err)
+		a.renderTransForm(w, r, http.StatusInternalServerError, f, []string{"Kunde inte spara affären: " + err.Error()})
+	default:
+		log.Printf("changed transaction %d (%s %s)", id, transTypeName(f.Typ), f.Antal)
+		http.Redirect(w, r, fmt.Sprintf("/portfoljer/%d/affarer#t%d", f.PortfoljID, id), http.StatusSeeOther)
+	}
 }
 
 func (a *app) serveDeleteTrans(w http.ResponseWriter, r *http.Request) {

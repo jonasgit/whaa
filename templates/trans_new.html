@@ -3,29 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hemaktie – ny affär</title>
+<title>Hemaktie – {{if .Form.ID}}ändra affär{{else}}ny affär{{end}}</title>
 {{template "style"}}
 </head>
 <body>
 <main>
-  <h1>Ny affär</h1>
-  <p class="sub"><a href="{{if .Form.PortfoljID}}/portfoljer/{{.Form.PortfoljID}}/affarer{{else}}/{{end}}">Tillbaka</a></p>
+  <h1>{{if .Form.ID}}Ändra affär{{else}}Ny affär{{end}}</h1>
+  <p class="sub"><a href="{{if .Form.PortfoljID}}/portfoljer/{{.Form.PortfoljID}}/affarer{{if .Form.ID}}#t{{.Form.ID}}{{end}}{{else}}/{{end}}">Tillbaka</a></p>
   <section class="card">
     {{if .Errors}}<ul class="errors">{{range .Errors}}<li>{{.}}</li>{{end}}</ul>{{end}}
-    <form class="form" method="post" action="/affarer">
+    <form class="form" method="post" action="{{if .Form.ID}}/affarer/{{.Form.ID}}/andra{{else}}/affarer{{end}}">
       <input type="hidden" name="token" value="{{.Token}}">
       <fieldset class="choices">
         <legend>Typ av affär</legend>
         {{range $i, $t := .Types}}<label><input type="radio" name="typ" value="{{$i}}"{{if eq (int64 $i) $.Form.Typ}} checked{{end}}> {{$t}}</label>{{end}}
       </fieldset>
       <label>Affären sker med värdepappret
-        <select name="aktie" required>
+        <select name="aktie" required{{if .Form.ID}} disabled{{end}}>
           <option value="">(välj)</option>
           {{range .Aktier}}<option value="{{.ID}}"{{if eq .ID $.Form.AktieID}} selected{{end}}>{{.Beteckning}}</option>{{end}}
         </select>
       </label>
       <label>Affären sker i portföljen
-        <select name="portfolj" required>
+        <select name="portfolj" required{{if .Form.ID}} disabled{{end}}>
           <option value="">(välj)</option>
           {{range .Portfoljer}}<option value="{{.ID}}"{{if eq .ID $.Form.PortfoljID}} selected{{end}}>{{.Beteckning}}</option>{{end}}
         </select>
@@ -48,7 +48,7 @@
       <p class="muted" style="margin:0;font-size:13px">Vid försäljning anges antalet som ett positivt tal. Vid utdelning är antalet de aktier utdelningen gäller och priset utdelningen per aktie. En split som minskar antalet aktier anges med negativt antal.</p>
       <div class="buttons">
         <button class="primary" type="submit">Spara</button>
-        <a class="button" href="{{if .Form.PortfoljID}}/portfoljer/{{.Form.PortfoljID}}/affarer{{else}}/{{end}}">Avbryt</a>
+        <a class="button" href="{{if .Form.PortfoljID}}/portfoljer/{{.Form.PortfoljID}}/affarer{{if .Form.ID}}#t{{.Form.ID}}{{end}}{{else}}/{{end}}">Avbryt</a>
       </div>
     </form>
   </section>

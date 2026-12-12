@@ -36,6 +36,23 @@ import (
 // Antal is the number of shares the dividend was paid on, as the delete check
 // for securities does (stocks.go).
 //
+// Change (the same form, opened by double-clicking a transaction, with
+// TransID set; load code at 0xe9da): the program reads
+//
+//	SELECT DISTINCTROW Affärer.*, Aktier.Namn, Portföljer.Namn FROM ... WHERE AffärsID = <id>
+//
+// fills in the type, Antal, Pris and Kommission (as "0.00"), Datum and
+// Anteckningar, and disables the portfolio and security boxes. Saving runs
+// the same checks as for a new transaction, then calls Edit instead of
+// AddNew (0xf24e), sets Antal, Pris, Kommission, Datum, Anteckningar, Typ and
+// Ikon, and calls Update. PortföljID and AktieID are not changed.
+//
+// Two differences: the form shows a sale's number as a positive number, as
+// for a new sale (the original shows the stored, negative number), and the
+// sale check leaves out the transaction being changed (the original counts
+// its old number in the holding). A "Nordnet-id:" line (nordnet.go) is kept
+// in the notes, so the transaction is still known when importing again.
+//
 // Delete: "Är du säker på att du vill ta bort markerad affär?" (0x9cb3), then
 //
 //	DELETE FROM Affärer WHERE AffärsID = <id>
@@ -76,6 +93,7 @@ func transIkon(typ int64, antal float64) int64 {
 
 // TransForm holds a new transaction as typed in the form.
 type TransForm struct {
+	ID                      int64 // AffärsID when changing a transaction, else 0
 	PortfoljID, AktieID     int64
 	Typ                     int64
 	Antal, Pris, Kommission string // as typed; parsed by validate
@@ -153,7 +171,7 @@ func (f *TransForm) validate(ctx context.Context, db *sql.DB) ([]string, error) 
 	f.datum = d
 
 	if len(errs) == 0 && f.Typ == typSalj {
-		held, err := holding(ctx, db, f.PortfoljID, f.AktieID)
+		held, err := holding(ctx, db, f.PortfoljID, f.AktieID, f.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -167,10 +185,11 @@ func (f *TransForm) validate(ctx context.Context, db *sql.DB) ([]string, error) 
 	return errs, nil
 }
 
-// holding is Sum(Antal) of a security in a portfolio, dividends left out.
-func holding(ctx context.Context, db *sql.DB, portfolj, aktie int64) (float64, error) {
+// holding is Sum(Antal) of a security in a portfolio, dividends and the
+// transaction except (an AffärsID, or 0) left out.
+func holding(ctx context.Context, db *sql.DB, portfolj, aktie, except int64) (float64, error) {
 	var v any
-	err := db.QueryRowContext(ctx, `SELECT Sum([Antal]) AS SumOfAntal FROM [Affärer] WHERE [AktieID] = ? AND [PortföljID] = ? AND `+notDividend, aktie, portfolj).Scan(&v)
+	err := db.QueryRowContext(ctx, `SELECT Sum([Antal]) AS SumOfAntal FROM [Affärer] WHERE [AktieID] = ? AND [PortföljID] = ? AND [AffärsID] <> ? AND `+notDividend, aktie, portfolj, except).Scan(&v)
 	f, _ := toFloat(v)
 	return f, err
 }
@@ -341,4 +360,66 @@ func deleteStockTrans(ctx context.Context, db *sql.DB, portfolj, aktie int64) (i
 	}
 	n, _ := res.RowsAffected()
 	return n, nil
+}
+
+// editTransForm fills the form with a transaction to change.
+func editTransForm(ctx context.Context, db *sql.DB, id int64) (TransForm, error) {
+	var f TransForm
+	found := false
+	err := queryArgs(ctx, db,
+		`SELECT [PortföljID], [AktieID], [Typ], [Antal], [Pris], [Kommission], [Datum], [Anteckningar] FROM [Affärer] WHERE [AffärsID] = ?`,
+		[]any{id}, func(v []any) {
+			found = true
+			f = TransForm{ID: id, PortfoljID: toInt(v[0]), AktieID: toInt(v[1]), Typ: toInt(v[2]),
+				Datum: formatDate(toTime(v[6])), Anteckningar: toString(v[7])}
+			antal, _ := toFloat(v[3])
+			if f.Typ == typSalj {
+				antal = -antal
+			}
+			pris, _ := toFloat(v[4])
+			kom, _ := toFloat(v[5])
+			f.Antal, f.Pris, f.Kommission = formNumber(antal), formNumber(pris), formNumber(kom)
+			f.Anteckningar = strings.ReplaceAll(f.Anteckningar, "\r\n", "\n")
+		})
+	if err == nil && !found {
+		err = errNoTrans
+	}
+	return f, err
+}
+
+// formNumber writes a number for a form field, with a decimal comma.
+func formNumber(f float64) string {
+	return strings.ReplaceAll(strconv.FormatFloat(f, 'f', -1, 64), ".", ",")
+}
+
+// updateTrans changes a transaction. Its portfolio and security stay; f
+// must have passed validate.
+func updateTrans(ctx context.Context, db *sql.DB, f TransForm) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var old any
+	switch err := tx.QueryRowContext(ctx, `SELECT [Anteckningar] FROM [Affärer] WHERE [AffärsID] = ?`, f.ID).Scan(&old); {
+	case errors.Is(err, sql.ErrNoRows):
+		return errNoTrans
+	case err != nil:
+		return err
+	}
+	notes := f.Anteckningar
+	if m := nordnetIDs.FindString(toString(old)); m != "" && !strings.Contains(notes, strings.TrimSpace(m)) {
+		notes = strings.TrimSpace(m) + "\r\n" + notes
+		notes = strings.TrimSuffix(notes, "\r\n")
+	}
+	antal := f.antal
+	if f.Typ == typSalj {
+		antal = -antal
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE [Affärer] SET [Antal] = ?, [Pris] = ?, [Kommission] = ?, [Datum] = ?, [Anteckningar] = ?, [Typ] = ?, [Ikon] = ? WHERE [AffärsID] = ?`,
+		antal, f.pris, f.kommission, dateParam(f.datum), nullable(notes), f.Typ, transIkon(f.Typ, antal), f.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

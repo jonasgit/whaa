@@ -169,3 +169,63 @@ func TestDeleteTrans(t *testing.T) {
 		t.Errorf("%d transactions left, want 1 (Volvo in the other portfolio)", left)
 	}
 }
+
+func TestUpdateTrans(t *testing.T) {
+	db := transTestDB(t)
+	ctx := context.Background()
+
+	f := newTransForm(1, 10)
+	f.Typ, f.Antal, f.Pris, f.Datum, f.Anteckningar = typSalj, "40", "95,5", "1995-06-01", "Nordnet-id: 77\nSÅLT"
+	if errs, err := f.validate(ctx, db); err != nil || errs != nil {
+		t.Fatal(errs, err)
+	}
+	id, err := createTrans(ctx, db, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e, err := editTransForm(ctx, db, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.ID != id || e.PortfoljID != 1 || e.AktieID != 10 || e.Typ != typSalj || e.Antal != "40" || e.Pris != "95,5" || e.Kommission != "0" || e.Datum != "1995-06-01" || e.Anteckningar != "Nordnet-id: 77\nSÅLT" {
+		t.Fatalf("form = %+v", e)
+	}
+
+	// The sale check leaves out the sale being changed: all 100 can be sold.
+	e.Antal = "101"
+	if errs, _ := e.validate(ctx, db); len(errs) != 1 || !strings.HasPrefix(errs[0], "Du kan inte sälja fler aktier än du har!") {
+		t.Errorf("101: %q", errs)
+	}
+	e.Antal = "100"
+	if errs, err := e.validate(ctx, db); err != nil || errs != nil {
+		t.Fatalf("100: %q %v", errs, err)
+	}
+
+	// Change it into a buy; the notes lose the Nordnet line, which is kept.
+	e.Typ, e.Antal, e.Kommission, e.Anteckningar = typKop, "5", "9", "köpt igen"
+	if errs, err := e.validate(ctx, db); err != nil || errs != nil {
+		t.Fatal(errs, err)
+	}
+	if err := updateTrans(ctx, db, e); err != nil {
+		t.Fatal(err)
+	}
+	var antal, pris, kom float64
+	var typ, ikon, pf, ak int64
+	var ant string
+	if err := db.QueryRow(`SELECT "PortföljID", "AktieID", "Antal", "Pris", "Kommission", "Typ", "Ikon", "Anteckningar" FROM "Affärer" WHERE "AffärsID" = ?`, id).
+		Scan(&pf, &ak, &antal, &pris, &kom, &typ, &ikon, &ant); err != nil {
+		t.Fatal(err)
+	}
+	if pf != 1 || ak != 10 || antal != 5 || pris != 95.5 || kom != 9 || typ != typKop || ikon != ikonUpp || ant != "Nordnet-id: 77\r\nköpt igen" {
+		t.Errorf("row = %d %d %v %v %v %d %d %q", pf, ak, antal, pris, kom, typ, ikon, ant)
+	}
+
+	e.ID = 999
+	if err := updateTrans(ctx, db, e); !errors.Is(err, errNoTrans) {
+		t.Errorf("missing: %v", err)
+	}
+	if _, err := editTransForm(ctx, db, 999); !errors.Is(err, errNoTrans) {
+		t.Errorf("missing form: %v", err)
+	}
+}
