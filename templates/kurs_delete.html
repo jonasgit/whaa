@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – radera kurs</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  {{with .Kurs}}
+  <h1>Radera kurs</h1>
+  <p class="sub"><a href="/aktier/{{.AktieID}}/kurser#k{{.ID}}">Tillbaka till kurserna</a></p>
+  <section class="card">
+    <p class="message">{{.Fraga}}<br>
+      <span class="muted">{{.Namn}} · {{date .Datum}} · {{if .Beskrivning}}{{.Beskrivning}}{{else}}{{kr2 .Kurs.Kurs}} kr{{end}}</span></p>
+    <form class="form" method="post" action="/kurser/{{.ID}}/radera">
+      <input type="hidden" name="token" value="{{$.Token}}">
+      <div class="buttons">
+        <button class="danger" type="submit">Radera</button>
+        <a class="button" href="/aktier/{{.AktieID}}/kurser#k{{.ID}}" autofocus>Avbryt</a>
+      </div>
+    </form>
+  </section>
+  {{end}}
+</main>
+</body>
+</html>

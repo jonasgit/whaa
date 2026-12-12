@@ -15,6 +15,7 @@ var funcs = template.FuncMap{
 	"pct":   func(f float64) string { return swedish(f, 1) + " %" },
 	"date":  formatDate,
 	"int64": func(i int) int64 { return int64(i) },
+	"float": func(i int64) float64 { return float64(i) },
 	"sign": func(f float64) string {
 		switch {
 		case f > 0.005:

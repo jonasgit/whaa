@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – kurser för {{.Namn}}</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <div class="topline">
+    <h1>Kurser för {{.Namn}}</h1>
+    <span class="actions"><a class="button" href="/aktier#a{{.ID}}">Värdepapper</a> <a class="button primary" href="/aktier/{{.ID}}/kurser/ny">Ny kurs</a></span>
+  </div>
+  <p class="sub">{{len .Kurser}} noteringar, senaste först</p>
+
+  <section class="card">
+    {{if .Kurser}}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Datum</th><th>Kurs</th><th>Volym</th><th style="text-align:left">Anmärkning</th><th></th></tr></thead>
+      <tbody>
+      {{range .Kurser}}
+        <tr id="k{{.ID}}">
+          <td>{{date .Datum}}</td>
+          <td>{{if .Beskrivning}}<span class="muted">–</span>{{else}}{{kr2 .Kurs}}{{end}}</td>
+          <td>{{if and .HarVolym .Volym}}{{num (float .Volym)}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td style="text-align:left">{{.Beskrivning}}</td>
+          <td>{{if not .Beskrivning}}<a class="button small" href="/kurser/{{.ID}}/andra">Ändra</a> {{end}}<a class="button small" href="/kurser/{{.ID}}/radera">Radera</a></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}
+    <p class="message">Inga kurser.</p>
+    {{end}}
+  </section>
+</main>
+</body>
+</html>

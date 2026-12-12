@@ -1,7 +1,7 @@
 // Command hemaktie serves a summary of the portfolios in the HEMAKTIE
 // database and opens it in the default browser. Portfolios, securities and
-// transactions can be created and deleted from the page, as in HEMAKTIE.EXE
-// (see edit.go, stocks.go and transactions.go).
+// transactions can be created and deleted from the page, and prices added,
+// changed and deleted, as in HEMAKTIE.EXE (see edit.go, stocks.go, transactions.go and kurser.go).
 //
 // 32-bit Windows builds read HEMAKTIE.MDB through the Microsoft Access ODBC
 // driver (db_odbc.go); all other builds read HEMAKTIE.sqlite (db_sqlite.go),
@@ -75,6 +75,13 @@ func main() {
 	mux.HandleFunc("POST /aktier", app.createStock)
 	mux.HandleFunc("GET /aktier/{id}/radera", app.serveDeleteStock)
 	mux.HandleFunc("POST /aktier/{id}/radera", app.deleteStock)
+	mux.HandleFunc("GET /aktier/{id}/kurser", app.serveKurser)
+	mux.HandleFunc("GET /aktier/{id}/kurser/ny", app.serveNewKurs)
+	mux.HandleFunc("POST /aktier/{id}/kurser", app.createKurs)
+	mux.HandleFunc("GET /kurser/{id}/andra", app.serveEditKurs)
+	mux.HandleFunc("POST /kurser/{id}/andra", app.editKurs)
+	mux.HandleFunc("GET /kurser/{id}/radera", app.serveDeleteKurs)
+	mux.HandleFunc("POST /kurser/{id}/radera", app.deleteKurs)
 	mux.HandleFunc("GET /portfoljer/{id}/affarer", app.serveTrans)
 	mux.HandleFunc("GET /affarer/ny", app.serveNewTrans)
 	mux.HandleFunc("POST /affarer", app.createTrans)
@@ -551,6 +558,183 @@ func (a *app) deleteStockTrans(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("deleted %d transactions (portfolio %d, stock %d)", n, p.ID, st.AktieID)
 	http.Redirect(w, r, fmt.Sprintf("/portfoljer/%d/affarer", p.ID), http.StatusSeeOther)
+}
+
+func (a *app) serveKurser(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	s, err := loadKurser(r.Context(), a.db, id)
+	if errors.Is(err, errNoStockKurs) {
+		http.Error(w, "Värdepappret finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	a.render(w, http.StatusOK, "kurser.html", s)
+}
+
+// renderKursForm shows the price form: for a new price when kursID is 0,
+// else for changing that price.
+func (a *app) renderKursForm(w http.ResponseWriter, r *http.Request, status int, kursID int64, f KursForm, errs []string) {
+	namn, err := stockName(r.Context(), a.db, f.AktieID)
+	if errors.Is(err, errNoStockKurs) {
+		http.Error(w, "Värdepappret finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	var next int64
+	if kursID == 0 {
+		if next, err = nextStock(r.Context(), a.db, f.AktieID); err != nil {
+			a.dbError(w, err)
+			return
+		}
+	}
+	// After "Spara och nästa", name the security whose price was saved.
+	saved := ""
+	if sid := formInt(r, "sparad", 0); sid > 0 && status == http.StatusOK {
+		saved, _ = stockName(r.Context(), a.db, sid)
+	}
+	a.render(w, status, "kurs_new.html", map[string]any{
+		"Token": a.token, "Errors": errs, "Form": f, "Namn": namn, "Next": next, "Saved": saved, "KursID": kursID,
+	})
+}
+
+func (a *app) serveNewKurs(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	f := newKursForm(id)
+	if d, err := time.Parse("2006-01-02", r.FormValue("datum")); err == nil && d.Year() >= 1900 {
+		f.Datum = d.Format("2006-01-02") // kept from the previous security
+	}
+	a.renderKursForm(w, r, http.StatusOK, 0, f, nil)
+}
+
+func (a *app) createKurs(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok || !a.checkToken(w, r) {
+		return
+	}
+	f := KursForm{AktieID: id, Datum: r.PostFormValue("datum"), Kurs: r.PostFormValue("kurs")}
+	if errs := f.validate(); len(errs) > 0 {
+		a.renderKursForm(w, r, http.StatusUnprocessableEntity, 0, f, errs)
+		return
+	}
+	if _, err := stockName(r.Context(), a.db, id); err != nil {
+		a.renderKursForm(w, r, http.StatusNotFound, 0, f, nil) // reports the missing security
+		return
+	}
+	kid, err := createKurs(r.Context(), a.db, f)
+	if err != nil {
+		log.Printf("create price: %v", err)
+		a.renderKursForm(w, r, http.StatusInternalServerError, 0, f, []string{"Kunde inte spara kursen: " + err.Error()})
+		return
+	}
+	log.Printf("created price %d (stock %d, %s, %s)", kid, id, f.Datum, f.Kurs)
+	target := fmt.Sprintf("/aktier/%d/kurser", id)
+	if kid > 0 {
+		target = fmt.Sprintf("/aktier/%d/kurser#k%d", id, kid)
+	}
+	// "Spara och nästa": go on to the next security, keeping the date.
+	if r.PostFormValue("nasta") != "" {
+		if next, err := nextStock(r.Context(), a.db, id); err == nil && next > 0 {
+			target = fmt.Sprintf("/aktier/%d/kurser/ny?datum=%s&sparad=%d", next, f.Datum, id)
+		}
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// kursTarget reads the price named in the path.
+func (a *app) kursTarget(w http.ResponseWriter, r *http.Request) (KursInfo, bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return KursInfo{}, false
+	}
+	k, err := kursInfo(r.Context(), a.db, id)
+	if errors.Is(err, errNoKurs) {
+		http.Error(w, "Kursen finns inte.", http.StatusNotFound)
+		return k, false
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return k, false
+	}
+	return k, true
+}
+
+func (a *app) serveEditKurs(w http.ResponseWriter, r *http.Request) {
+	k, ok := a.kursTarget(w, r)
+	if !ok {
+		return
+	}
+	if k.Typ != kursNotering {
+		http.Error(w, errKursLocked.Error(), http.StatusConflict)
+		return
+	}
+	a.renderKursForm(w, r, http.StatusOK, k.ID, editKursForm(k), nil)
+}
+
+func (a *app) editKurs(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	k, ok := a.kursTarget(w, r)
+	if !ok {
+		return
+	}
+	f := KursForm{AktieID: k.AktieID, Datum: r.PostFormValue("datum"), Kurs: r.PostFormValue("kurs")}
+	if errs := f.validate(); len(errs) > 0 {
+		a.renderKursForm(w, r, http.StatusUnprocessableEntity, k.ID, f, errs)
+		return
+	}
+	switch err := updateKurs(r.Context(), a.db, k.ID, f); {
+	case errors.Is(err, errNoKurs):
+		http.Error(w, "Kursen finns inte.", http.StatusNotFound)
+	case errors.Is(err, errKursLocked):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case err != nil:
+		log.Printf("change price %d: %v", k.ID, err)
+		a.renderKursForm(w, r, http.StatusInternalServerError, k.ID, f, []string{"Kunde inte spara kursen: " + err.Error()})
+	default:
+		log.Printf("changed price %d (stock %d, %s, %s)", k.ID, k.AktieID, f.Datum, f.Kurs)
+		http.Redirect(w, r, fmt.Sprintf("/aktier/%d/kurser#k%d", k.AktieID, k.ID), http.StatusSeeOther)
+	}
+}
+
+func (a *app) serveDeleteKurs(w http.ResponseWriter, r *http.Request) {
+	k, ok := a.kursTarget(w, r)
+	if !ok {
+		return
+	}
+	a.render(w, http.StatusOK, "kurs_delete.html", map[string]any{"Kurs": k, "Token": a.token})
+}
+
+func (a *app) deleteKurs(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	k, ok := a.kursTarget(w, r)
+	if !ok {
+		return
+	}
+	switch err := deleteKurs(r.Context(), a.db, k.ID); {
+	case errors.Is(err, errNoKurs):
+		http.Error(w, "Kursen finns inte.", http.StatusNotFound)
+	case err != nil:
+		log.Printf("delete price %d: %v", k.ID, err)
+		http.Error(w, "Kunde inte radera kursen: "+err.Error(), http.StatusInternalServerError)
+	default:
+		log.Printf("deleted price %d (stock %d)", k.ID, k.AktieID)
+		http.Redirect(w, r, fmt.Sprintf("/aktier/%d/kurser", k.AktieID), http.StatusSeeOther)
+	}
 }
 
 // findDB returns the database to use: the -db flag, else dbFileName next to

@@ -2,8 +2,8 @@
 
 A small web server that shows a summary of the portfolios in the HEMAKTIE
 database (from HEMAKTIE.EXE) and opens it in the default browser. Portfolios,
-securities and transactions can also be created and deleted, as in
-HEMAKTIE.EXE.
+securities and transactions can also be created and deleted, and prices
+added, changed and deleted, as in HEMAKTIE.EXE.
 
 | build | reads | driver |
 |---|---|---|
@@ -156,3 +156,42 @@ portfolio, asks with the original's question and then runs
 
 Neither checks anything first, as in the original, so a holding can go
 negative.
+
+## Adding, changing and deleting prices
+
+**Kurser** (the number in the Kurser column on the Värdepapper page) lists
+a security's prices (`Kurser`), newest first. Splits (`Typ` 1) and bonus
+issues (`Typ` 2) are shown with their ratio.
+
+**Ny kurs** (on each security, and on its price list) works like the form
+"Ny kurs" that HEMAKTIE.EXE opens from Kursnotering > Ny...: a date,
+today's date to start with, and a price. As in the original:
+
+- a decimal comma or point is accepted, and a price of 0 is refused;
+- the row gets `AktieID`, `Datum`, `Kurs` and `Typ` 0 (an ordinary price);
+  `Högsta`, `Lägsta` and `Volym` are left empty (NULL);
+- a second price on the same date is not refused;
+- **Spara och nästa** saves and opens the form for the next security in
+  name order, keeping the date (the original's "Spara och hoppa nästa >").
+
+Here the price must be above 0 and the date valid. The original takes any
+number except 0 and does not check the date. The newest price (by date)
+becomes the latest price on the summary and the Värdepapper page.
+
+**Ändra** on a price in the list works like double-clicking it in the
+original: the same form, saying "Du är på väg att ändra en notering för:",
+changes the date and price only (`UPDATE … SET Datum, Kurs`), with the same
+checks. A split or bonus issue cannot be changed ("Du kan inte ändra en
+split eller fondemission.").
+
+**Radera** asks the original's question, "Är du säker på att du vill ta
+bort den markerade kursen?" or, for a split, the warning that holdings made
+by the split may remain, and then runs
+
+    DELETE FROM Kurser WHERE KursID = ?
+
+As in the original, the transactions a split or bonus issue made are left.
+
+The original also asks "Vill du spara värdet?" when its form is closed with
+unsaved changes, and checks the price alarms after a save; neither is done
+here.

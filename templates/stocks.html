@@ -25,11 +25,11 @@
           <td style="text-align:left">{{.Typ}}</td>
           <td style="text-align:left">{{if .Lista}}{{.Lista}}{{else}}<span class="muted">–</span>{{end}}</td>
           <td style="text-align:left">{{if .Bransch}}{{.Bransch}}{{else}}<span class="muted">–</span>{{end}}</td>
-          <td>{{.Kurser}}</td>
+          <td><a href="/aktier/{{.ID}}/kurser">{{.Kurser}}</a></td>
           <td>{{if .HarKurs}}{{kr2 .Kurs}}{{else}}<span class="muted">–</span>{{end}}</td>
           <td>{{if .HarKurs}}{{date .KursDatum}}{{else}}<span class="muted">–</span>{{end}}</td>
           <td style="text-align:left">{{range $i, $h := .Innehav}}{{if $i}}, {{end}}{{$h.Namn}}{{else}}<span class="muted">–</span>{{end}}</td>
-          <td><a class="button small" href="/aktier/{{.ID}}/radera">Radera</a></td>
+          <td><a class="button small" href="/aktier/{{.ID}}/kurser/ny">Ny kurs</a> <a class="button small" href="/aktier/{{.ID}}/radera">Radera</a></td>
         </tr>
       {{end}}
       </tbody>

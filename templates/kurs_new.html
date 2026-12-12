@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – {{if .KursID}}ändra kurs{{else}}ny kurs{{end}}</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1>{{if .KursID}}Ändra kurs{{else}}Ny kurs{{end}}</h1>
+  <p class="sub"><a href="/aktier/{{.Form.AktieID}}/kurser{{if .KursID}}#k{{.KursID}}{{end}}">Tillbaka</a></p>
+  <section class="card">
+    {{if .Saved}}<p class="message muted">Kursen för {{.Saved}} är sparad.</p>{{end}}
+    {{if .Errors}}<ul class="errors">{{range .Errors}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <form class="form" method="post" action="{{if .KursID}}/kurser/{{.KursID}}/andra{{else}}/aktier/{{.Form.AktieID}}/kurser{{end}}">
+      <input type="hidden" name="token" value="{{.Token}}">
+      <p style="margin:0">Du är på väg att {{if .KursID}}ändra en notering{{else}}lägga in en ny notering{{end}} för:<br><strong>{{.Namn}}</strong></p>
+      <label>Datum
+        <input type="date" name="datum" value="{{.Form.Datum}}" required>
+      </label>
+      <label>Kurs
+        <input name="kurs" value="{{.Form.Kurs}}" inputmode="decimal" placeholder="0,00" required autofocus>
+      </label>
+      <div class="buttons">
+        <button class="primary" type="submit">Spara</button>
+        {{if .Next}}<button type="submit" name="nasta" value="1">Spara och nästa ›</button>{{end}}
+        <a class="button" href="/aktier/{{.Form.AktieID}}/kurser{{if .KursID}}#k{{.KursID}}{{end}}">Avbryt</a>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>
