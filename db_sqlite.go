@@ -14,6 +14,10 @@ import (
 // dbFileName is the database file looked for on every platform except 32-bit Windows.
 const dbFileName = "HEMAKTIE.sqlite"
 
+// lockFileName is the journal SQLite creates next to the database while
+// it saves a change.
+func lockFileName(path string) string { return filepath.Base(path) + "-journal" }
+
 // openDB opens the SQLite database for reading and writing. It does not
 // create a missing file.
 func openDB(path string) (*sql.DB, error) {

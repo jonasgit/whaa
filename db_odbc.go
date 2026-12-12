@@ -5,6 +5,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -13,6 +14,12 @@ import (
 
 // dbFileName is the database file looked for on 32-bit Windows.
 const dbFileName = "HEMAKTIE.MDB"
+
+// lockFileName is the lock file the Access driver keeps next to the
+// database while it is open (HEMAKTIE.ldb).
+func lockFileName(path string) string {
+	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".ldb"
+}
 
 // openDB opens the Access database for reading and writing through the
 // (32-bit) Microsoft Access ODBC driver.

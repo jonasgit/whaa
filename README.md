@@ -87,6 +87,14 @@ an updateable query"). The program checks this at startup, warns on the
 console and says so at the top of the summary page. Remove the attribute
 and restart the program.
 
+The folder must be writable too: the Access driver keeps a lock file
+(`HEMAKTIE.ldb`) next to the database, and SQLite a journal
+(`HEMAKTIE.sqlite-journal`) while it saves. In a folder it cannot write to,
+the 32-bit Windows build cannot open the database at all ("Could not lock
+file") and says why; the other builds can read it, and warn as for a
+read-only file. Make the folder writable for the user running the program,
+or move the database to a folder that is.
+
 **Ny portfölj** (top of the page) asks for the same fields as the portfolio
 form in HEMAKTIE.EXE: name, owner, address, postal address, municipality,
 personal ID number and notes. As in the original, empty fields are stored

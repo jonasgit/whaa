@@ -59,18 +59,29 @@ func main() {
 
 	// Read once before serving, so a broken database is reported here and
 	// no browser is opened for it.
+	dirErr := checkDirWritable(filepath.Dir(path))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	if _, err := loadSummary(ctx, db); err != nil {
 		cancel()
+		if dirErr != nil {
+			// The Access driver cannot open the file at all ("Could not
+			// lock file") when it cannot create its lock file.
+			fail(fmt.Errorf("read %s: %w\nThe folder %s cannot be written (%v). The database driver keeps a lock file (%s) next to the database: make the folder writable for this user, or move the database to a folder that is.",
+				path, err, filepath.Dir(path), dirErr, lockFileName(path)))
+		}
 		fail(fmt.Errorf("read %s: %w", path, err))
 	}
 	cancel()
 
 	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
 	app := &app{db: db, path: path, tmpl: tmpl, token: newToken(), quit: make(chan struct{})}
-	if err := checkWritable(path); err != nil {
-		app.readOnly = true
+	switch err := checkWritable(path); {
+	case err != nil:
+		app.readOnly = fmt.Sprintf("Databasfilen %s är skrivskyddad, så inga ändringar kan sparas. Ta bort skrivskyddet (Egenskaper, rutan Skrivskyddad) och starta om programmet.", path)
 		fmt.Fprintf(os.Stderr, "warning: %s cannot be written (%v): changes will fail. Remove its read-only attribute and restart.\n", path, err)
+	case dirErr != nil:
+		app.readOnly = fmt.Sprintf("Mappen %s är skrivskyddad, så inga ändringar kan sparas: databasen behöver kunna skapa filen %s där. Gör mappen skrivbar, eller flytta databasen till en mapp som är det, och starta om programmet.", filepath.Dir(path), lockFileName(path))
+		fmt.Fprintf(os.Stderr, "warning: the folder %s cannot be written (%v): changes will fail, as the database needs to create %s there. Make the folder writable, or move the database, and restart.\n", filepath.Dir(path), dirErr, lockFileName(path))
 	}
 
 	mux := http.NewServeMux()
@@ -143,11 +154,11 @@ type app struct {
 	path  string
 	tmpl  *template.Template
 	token string // guards the POST forms against other web sites (CSRF)
-	// readOnly is set when the database file cannot be written. The Access
-	// driver then opens it read-only without complaint, and every change
-	// fails ("Could not delete from specified tables", "Operation must use
-	// an updateable query").
-	readOnly bool
+	// readOnly says, for the summary page, why changes cannot be saved, or
+	// is "" when they can. When the file is read-only the Access driver
+	// opens it without complaint, and every change fails ("Could not delete
+	// from specified tables", "Operation must use an updateable query").
+	readOnly string
 	quit     chan struct{} // closed by "Avsluta" to stop the program
 	quitOnce sync.Once
 }
@@ -170,6 +181,17 @@ func checkWritable(path string) error {
 		return err
 	}
 	return f.Close()
+}
+
+// checkDirWritable reports whether a file can be created in dir, as the
+// database driver must (the Access driver's lock file, SQLite's journal).
+func checkDirWritable(dir string) error {
+	f, err := os.CreateTemp(dir, ".hemaktie-check-*")
+	if err != nil {
+		return err
+	}
+	f.Close()
+	return os.Remove(f.Name())
 }
 
 func newToken() string {
