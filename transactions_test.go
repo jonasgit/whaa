@@ -202,7 +202,8 @@ func TestUpdateTrans(t *testing.T) {
 		t.Fatalf("100: %q %v", errs, err)
 	}
 
-	// Change it into a buy; the notes lose the Nordnet line, which is kept.
+	// The type cannot be changed: a buy sent in is ignored and the sale is
+	// kept. The notes lose the Nordnet line, which is kept.
 	e.Typ, e.Antal, e.Kommission, e.Anteckningar = typKop, "5", "9", "köpt igen"
 	if errs, err := e.validate(ctx, db); err != nil || errs != nil {
 		t.Fatal(errs, err)
@@ -217,7 +218,7 @@ func TestUpdateTrans(t *testing.T) {
 		Scan(&pf, &ak, &antal, &pris, &kom, &typ, &ikon, &ant); err != nil {
 		t.Fatal(err)
 	}
-	if pf != 1 || ak != 10 || antal != 5 || pris != 95.5 || kom != 9 || typ != typKop || ikon != ikonUpp || ant != "Nordnet-id: 77\r\nköpt igen" {
+	if pf != 1 || ak != 10 || antal != -5 || pris != 95.5 || kom != 9 || typ != typSalj || ikon != transIkon(typSalj, -5) || ant != "Nordnet-id: 77\r\nköpt igen" {
 		t.Errorf("row = %d %d %v %v %v %d %d %q", pf, ak, antal, pris, kom, typ, ikon, ant)
 	}
 

@@ -488,7 +488,8 @@ func (a *app) editTrans(w http.ResponseWriter, r *http.Request) {
 	if !ok || !a.checkToken(w, r) {
 		return
 	}
-	// The portfolio and security cannot be changed, as in the original.
+	// The portfolio, security and type cannot be changed, as in the
+	// original, so they come from the database and not from the form.
 	f, err := editTransForm(r.Context(), a.db, id)
 	if errors.Is(err, errNoTrans) {
 		http.Error(w, "Affären finns inte.", http.StatusNotFound)
@@ -498,7 +499,6 @@ func (a *app) editTrans(w http.ResponseWriter, r *http.Request) {
 		a.dbError(w, err)
 		return
 	}
-	f.Typ = formInt(r, "typ", -1)
 	f.Antal, f.Pris, f.Kommission = r.PostFormValue("antal"), r.PostFormValue("pris"), r.PostFormValue("kommission")
 	f.Datum, f.Anteckningar = r.PostFormValue("datum"), r.PostFormValue("anteckningar")
 	errs, err := f.validate(r.Context(), a.db)

@@ -16,7 +16,7 @@
       <input type="hidden" name="token" value="{{.Token}}">
       <fieldset class="choices">
         <legend>Typ av affär</legend>
-        {{range $i, $t := .Types}}<label><input type="radio" name="typ" value="{{$i}}"{{if eq (int64 $i) $.Form.Typ}} checked{{end}}> {{$t}}</label>{{end}}
+        {{range $i, $t := .Types}}<label><input type="radio" name="typ" value="{{$i}}"{{if eq (int64 $i) $.Form.Typ}} checked{{end}}{{if $.Form.ID}} disabled{{end}}> {{$t}}</label>{{end}}
       </fieldset>
       <label>Affären sker med värdepappret
         <select name="aktie" required{{if .Form.ID}} disabled{{end}}>

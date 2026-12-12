@@ -400,8 +400,10 @@ func updateTrans(ctx context.Context, db *sql.DB, f TransForm) error {
 		return err
 	}
 	defer tx.Rollback()
+	// The type is kept, as in the original, where its buttons are locked.
 	var old any
-	switch err := tx.QueryRowContext(ctx, `SELECT [Anteckningar] FROM [Affärer] WHERE [AffärsID] = ?`, f.ID).Scan(&old); {
+	var typ int64
+	switch err := tx.QueryRowContext(ctx, `SELECT [Anteckningar], [Typ] FROM [Affärer] WHERE [AffärsID] = ?`, f.ID).Scan(&old, &typ); {
 	case errors.Is(err, sql.ErrNoRows):
 		return errNoTrans
 	case err != nil:
@@ -413,12 +415,12 @@ func updateTrans(ctx context.Context, db *sql.DB, f TransForm) error {
 		notes = strings.TrimSuffix(notes, "\r\n")
 	}
 	antal := f.antal
-	if f.Typ == typSalj {
+	if typ == typSalj {
 		antal = -antal
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE [Affärer] SET [Antal] = ?, [Pris] = ?, [Kommission] = ?, [Datum] = ?, [Anteckningar] = ?, [Typ] = ?, [Ikon] = ? WHERE [AffärsID] = ?`,
-		antal, f.pris, f.kommission, dateParam(f.datum), nullable(notes), f.Typ, transIkon(f.Typ, antal), f.ID); err != nil {
+		`UPDATE [Affärer] SET [Antal] = ?, [Pris] = ?, [Kommission] = ?, [Datum] = ?, [Anteckningar] = ?, [Ikon] = ? WHERE [AffärsID] = ?`,
+		antal, f.pris, f.kommission, dateParam(f.datum), nullable(notes), transIkon(typ, antal), f.ID); err != nil {
 		return err
 	}
 	return tx.Commit()

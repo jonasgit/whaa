@@ -149,10 +149,10 @@ required. The holding a sale is checked against leaves out dividend rows,
 like the delete check for securities (HEMAKTIE.EXE counts them).
 
 **Ändra** on a transaction works like double-clicking it in HEMAKTIE.EXE:
-the same form, filled in, with the portfolio and security locked (they
-cannot be changed, as in the original). The same checks apply as for a new
-transaction, and type, number, price, costs, date and notes are saved
-(with `Ikon` set again for the type). Unlike the original, a sale's number
+the same form, filled in, with the portfolio, security and type locked
+(they cannot be changed, as in the original). The same checks apply as for
+a new transaction, and number, price, costs, date and notes are saved
+(with `Ikon` set again). Unlike the original, a sale's number
 is shown as a positive number, and the sale check leaves out the
 transaction being changed (the original counts its old number in the
 holding). A `Nordnet-id:` line in the notes is kept even if it is removed
