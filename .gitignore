@@ -1,0 +1,8 @@
+# build output
+dist/
+*.exe
+# Jet lock files
+*.ldb
+# the user's data (personal details)
+HEMAKTIE.MDB
+HEMAKTIE.sqlite

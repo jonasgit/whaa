@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – portföljöversikt</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #667085; --line: #e4e7ec;
+    --accent: #2457c5; --pos: #157a3d; --neg: #b42318; --head: #f1f3f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b1f27; --text: #e6e9ef; --muted: #98a2b3; --line: #2c323d;
+      --accent: #7aa2ff; --pos: #4ade80; --neg: #f87171; --head: #222733;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 0; }
+  .sub { color: var(--muted); margin: 0 0 24px; font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 28px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .tile .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .value { font-size: 22px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .note { font-size: 13px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 18px; overflow: hidden; }
+  .card > header, .card > summary { padding: 14px 18px; }
+  summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; color: var(--muted); width: 1em; }
+  details[open] > summary::before { content: "▾"; }
+  summary .meta { color: var(--muted); font-size: 13px; }
+  summary .right { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
+  th { background: var(--head); font-size: 12px; font-weight: 600; color: var(--muted); text-align: right; }
+  td { text-align: right; }
+  th:first-child, td:first-child { text-align: left; padding-left: 18px; }
+  th:last-child, td:last-child { padding-right: 18px; }
+  tfoot td { font-weight: 600; }
+  .pos { color: var(--pos); } .neg { color: var(--neg); }
+  .tag { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .muted { color: var(--muted); }
+  .note-text { padding: 10px 18px 14px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); white-space: pre-line; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Portföljöversikt</h1>
+  <p class="sub">{{len .Portfolios}} portföljer · {{.Driver}} · uppdaterad {{.Generated.Format "2006-01-02 15:04"}}</p>
+
+  <section class="tiles">
+    <div class="tile"><div class="label">Marknadsvärde</div><div class="value">{{kr .Total.Varde}} kr</div></div>
+    <div class="tile"><div class="label">Anskaffningsvärde</div><div class="value">{{kr .Total.Anskaffat}} kr</div></div>
+    <div class="tile"><div class="label">Orealiserat</div><div class="value {{sign .Total.Orealiserat}}">{{kr .Total.Orealiserat}} kr</div><div class="note">{{pct .Total.UnrealisedPct}}</div></div>
+    <div class="tile"><div class="label">Realiserat</div><div class="value {{sign .Total.Realiserat}}">{{kr .Total.Realiserat}} kr</div></div>
+    <div class="tile"><div class="label">Utdelningar</div><div class="value">{{kr .Total.Utdelning}} kr</div></div>
+  </section>
+
+  <section class="card">
+    <header><h2>Alla portföljer</h2></header>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Portfölj</th><th style="text-align:left">Ägare</th><th>Innehav</th><th>Anskaffat</th><th>Marknadsvärde</th><th>Orealiserat</th><th>Realiserat</th><th>Utdelning</th><th>Totalt resultat</th></tr></thead>
+      <tbody>
+      {{range .Portfolios}}
+        <tr>
+          <td><a href="#p{{.ID}}">{{.Namn}}</a></td>
+          <td style="text-align:left">{{if .Agare}}{{.Agare}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td>{{len .Innehav}}</td>
+          <td>{{kr .Anskaffat}}</td>
+          <td>{{kr .Varde}}</td>
+          <td class="{{sign .Orealiserat}}">{{kr .Orealiserat}}</td>
+          <td class="{{sign .Realiserat}}">{{kr .Realiserat}}</td>
+          <td>{{kr .Utdelning}}</td>
+          <td class="{{sign .TotalResult}}">{{kr .TotalResult}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Totalt</td><td></td><td></td>
+          <td>{{kr .Total.Anskaffat}}</td>
+          <td>{{kr .Total.Varde}}</td>
+          <td class="{{sign .Total.Orealiserat}}">{{kr .Total.Orealiserat}}</td>
+          <td class="{{sign .Total.Realiserat}}">{{kr .Total.Realiserat}}</td>
+          <td>{{kr .Total.Utdelning}}</td>
+          <td class="{{sign .Total.TotalResult}}">{{kr .Total.TotalResult}}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </section>
+
+  {{range .Portfolios}}
+  <details class="card" id="p{{.ID}}" open>
+    <summary>
+      <h2>{{.Namn}}</h2>
+      <span class="meta">{{if .Agare}}{{.Agare}} · {{end}}{{.Affarer}} affärer{{if not .SenastAffar.IsZero}}, senast {{date .SenastAffar}}{{end}}{{if .Avslutade}} · {{.Avslutade}} avslutade innehav{{end}}</span>
+      <span class="right">{{kr .Varde}} kr <span class="{{sign .Orealiserat}}">({{pct .UnrealisedPct}})</span></span>
+    </summary>
+    {{if .Innehav}}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Värdepapper</th><th>Antal</th><th>GAV</th><th>Senaste kurs</th><th>Kursdatum</th><th>Anskaffat</th><th>Marknadsvärde</th><th>Orealiserat</th><th>%</th></tr></thead>
+      <tbody>
+      {{range .Innehav}}
+        <tr>
+          <td>{{.Namn}}{{if .Tag}}<span class="tag">{{.Tag}}</span>{{end}}</td>
+          <td>{{num .Antal}}</td>
+          <td>{{kr2 .GAV}}</td>
+          <td>{{if .HarKurs}}{{kr2 .Kurs}}{{else}}<span class="muted" title="Ingen kurs i databasen; värderas till anskaffningsvärdet">ingen kurs</span>{{end}}</td>
+          <td>{{if .HarKurs}}{{date .KursDatum}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td>{{kr .Anskaffat}}</td>
+          <td>{{kr .Varde}}</td>
+          <td class="{{sign .Orealiserat}}">{{kr .Orealiserat}}</td>
+          <td class="{{sign .Orealiserat}}">{{pct .UnrealisedPct}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Summa</td><td></td><td></td><td></td><td></td>
+          <td>{{kr .Anskaffat}}</td>
+          <td>{{kr .Varde}}</td>
+          <td class="{{sign .Orealiserat}}">{{kr .Orealiserat}}</td>
+          <td class="{{sign .Orealiserat}}">{{pct .UnrealisedPct}}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+    {{else}}
+    <p class="note-text">Inga innehav.</p>
+    {{end}}
+    {{if or .Realiserat .Utdelning .Kommission}}
+    <p class="note-text">Realiserat <span class="{{sign .Realiserat}}">{{kr .Realiserat}} kr</span> · utdelningar {{kr .Utdelning}} kr · courtage totalt {{kr .Kommission}} kr</p>
+    {{end}}
+    {{if .Anteckning}}<p class="note-text">{{.Anteckning}}</p>{{end}}
+  </details>
+  {{end}}
+
+  <footer>
+    Källa: {{.DBPath}}. Anskaffningsvärde enligt genomsnittsmetoden, inklusive courtage.
+    Marknadsvärde från senaste kurs i tabellen Kurser; utan kurs värderas innehavet till anskaffningsvärdet.
+  </footer>
+</main>
+</body>
+</html>

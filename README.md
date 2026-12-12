@@ -1,0 +1,69 @@
+# hemaktie
+
+A small web server that shows a summary of the portfolios in the HEMAKTIE
+database (from HEMAKTIE.EXE) and opens it in the default browser.
+
+| build | reads | driver |
+|---|---|---|
+| Windows 32-bit (`GOOS=windows GOARCH=386`) | `HEMAKTIE.MDB` | Microsoft Access ODBC driver, through `github.com/alexbrainman/odbc` |
+| Windows 64-bit, Windows on ARM, Linux, macOS | `HEMAKTIE.sqlite` | `modernc.org/sqlite` (pure Go) |
+
+The choice is made at compile time with build tags (`db_odbc.go` /
+`db_sqlite.go`). No build needs cgo.
+
+`HEMAKTIE.sqlite` is the file made by `../whaa2sqlite`
+(`whaa2sqlite HEMAKTIE.MDB HEMAKTIE.sqlite`). The table and column names are
+the same in both files (see `../HEMAKTIE/schema.jet`), so one set of queries
+serves both.
+
+The MDB is a Jet 1.x file. Only the old 32-bit Jet 4.0 driver,
+"Microsoft Access Driver (\*.mdb)", which comes with Windows, can open it;
+the ACE driver and 64-bit drivers can't. That is why only the 32-bit Windows
+build reads the MDB.
+
+## Build
+
+    ./make.sh          all targets into dist/ (from Linux or macOS)
+    make               the Windows targets into dist\ (on Windows)
+    ./make.sh test     run the tests
+
+## Use
+
+Put the program next to the database (or start it from the database's
+folder) and run it. It looks for the file next to the executable, then in the
+current folder. If the file is found it starts a server on a free local port
+and opens the summary in the default browser; if not, it prints where it
+looked and exits with status 1. Stop it with Ctrl+C. Reload the page to
+re-read the database.
+
+| option | meaning |
+|---|---|
+| `-db PATH` | use this database file |
+| `-addr HOST:PORT` | listen address (default `127.0.0.1:0`, a free port) |
+| `-no-browser` | do not open a browser |
+
+## What is shown
+
+For every portfolio (`Portföljer`): owner, current holdings, cost basis,
+market value, unrealised and realised gains, dividends and brokerage, plus
+totals over all portfolios. Each holding shows quantity, average cost (GAV),
+latest price and its date.
+
+How the transactions in `Affärer` are counted (Typ codes from the field
+description in the MDB):
+
+| Typ | meaning | effect |
+|---|---|---|
+| 0 | Köp | +Antal shares, cost += Antal × Pris + Kommission |
+| 1 | Sälj (Antal is negative) | realised = \|Antal\| × Pris − Kommission − average cost × \|Antal\| |
+| 2 | Utdelning | dividend Antal × Pris; holdings unchanged (as in HEMAKTIE.EXE, which sums Antal with Typ ≠ 2) |
+| 3 | Split | +Antal shares at no cost |
+| 4 | Fondemission | +Antal shares at no cost |
+| 5 | Nyemission | like a buy |
+
+Costs use the average-cost method (genomsnittsmetoden). The price is the
+latest `Kurser` row with `Typ = 0` for the security; a holding with no
+price is valued at its cost and marked "ingen kurs".
+
+Text from the MDB arrives from the ODBC driver as code page 1252 and is
+decoded to UTF-8, so å, ä and ö show correctly.
