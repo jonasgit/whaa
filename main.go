@@ -1,6 +1,7 @@
 // Command hemaktie serves a summary of the portfolios in the HEMAKTIE
-// database and opens it in the default browser. Portfolios can be created
-// and deleted from the page, as in HEMAKTIE.EXE (see edit.go).
+// database and opens it in the default browser. Portfolios and securities
+// can be created and deleted from the page, as in HEMAKTIE.EXE (see edit.go
+// and stocks.go).
 //
 // 32-bit Windows builds read HEMAKTIE.MDB through the Microsoft Access ODBC
 // driver (db_odbc.go); all other builds read HEMAKTIE.sqlite (db_sqlite.go),
@@ -67,6 +68,11 @@ func main() {
 	mux.HandleFunc("POST /portfoljer", app.create)
 	mux.HandleFunc("GET /portfoljer/{id}/radera", app.serveDelete)
 	mux.HandleFunc("POST /portfoljer/{id}/radera", app.delete)
+	mux.HandleFunc("GET /aktier", app.serveStocks)
+	mux.HandleFunc("GET /aktier/ny", app.serveNewStock)
+	mux.HandleFunc("POST /aktier", app.createStock)
+	mux.HandleFunc("GET /aktier/{id}/radera", app.serveDeleteStock)
+	mux.HandleFunc("POST /aktier/{id}/radera", app.deleteStock)
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -192,7 +198,7 @@ func (a *app) create(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
-func portfolioID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		http.NotFound(w, r)
@@ -202,7 +208,7 @@ func portfolioID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func (a *app) serveDelete(w http.ResponseWriter, r *http.Request) {
-	id, ok := portfolioID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
@@ -221,7 +227,7 @@ func (a *app) serveDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) delete(w http.ResponseWriter, r *http.Request) {
-	id, ok := portfolioID(w, r)
+	id, ok := pathID(w, r)
 	if !ok || !a.checkToken(w, r) {
 		return
 	}
@@ -237,6 +243,110 @@ func (a *app) delete(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("deleted portfolio %d", id)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *app) serveStocks(w http.ResponseWriter, r *http.Request) {
+	stocks, err := loadStocks(r.Context(), a.db)
+	if err != nil {
+		log.Printf("stocks: %v", err)
+		http.Error(w, "Kunde inte läsa databasen: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.render(w, http.StatusOK, "stocks.html", map[string]any{"Stocks": stocks, "Driver": dbFileName})
+}
+
+func (a *app) renderStockForm(w http.ResponseWriter, r *http.Request, status int, f StockForm, errs []string) {
+	listor, branscher, err := loadLookups(r.Context(), a.db)
+	if err != nil {
+		http.Error(w, "Kunde inte läsa databasen: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.render(w, status, "stock_new.html", map[string]any{
+		"Token": a.token, "Errors": errs, "Form": f, "Types": stockTypes,
+		"Listor": listor, "Branscher": branscher,
+	})
+}
+
+func (a *app) serveNewStock(w http.ResponseWriter, r *http.Request) {
+	a.renderStockForm(w, r, http.StatusOK, newStockForm(), nil)
+}
+
+func (a *app) createStock(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	num := func(name string, def int64) int64 {
+		n, err := strconv.ParseInt(r.PostFormValue(name), 10, 64)
+		if err != nil {
+			return def
+		}
+		return n
+	}
+	f := StockForm{
+		Namn: r.PostFormValue("namn"), Tag: r.PostFormValue("tag"), Anteckningar: r.PostFormValue("anteckningar"),
+		Typ: num("typ", -1), ListID: num("lista", -1), BranchID: num("bransch", -1),
+		Svensk: r.PostFormValue("svensk") != "", Uppdateras: r.PostFormValue("uppdateras") != "",
+		LarmUpp: r.PostFormValue("larmupp"), LarmNer: r.PostFormValue("larmner"),
+	}
+	errs, err := f.validate(r.Context(), a.db)
+	if err != nil {
+		errs = []string{"Kunde inte läsa databasen: " + err.Error()}
+	}
+	if len(errs) > 0 {
+		a.renderStockForm(w, r, http.StatusUnprocessableEntity, f, errs)
+		return
+	}
+	id, err := createStock(r.Context(), a.db, f)
+	if err != nil {
+		log.Printf("create stock: %v", err)
+		a.renderStockForm(w, r, http.StatusInternalServerError, f, []string{"Kunde inte spara värdepappret: " + err.Error()})
+		return
+	}
+	log.Printf("created stock %d %q", id, f.Namn)
+	target := "/aktier"
+	if id > 0 {
+		target = fmt.Sprintf("/aktier#a%d", id)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (a *app) serveDeleteStock(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	stocks, err := loadStocks(r.Context(), a.db)
+	if err != nil {
+		http.Error(w, "Kunde inte läsa databasen: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	for _, s := range stocks {
+		if s.ID == id {
+			a.render(w, http.StatusOK, "stock_delete.html", map[string]any{"Stock": s, "Token": a.token})
+			return
+		}
+	}
+	http.Error(w, "Värdepappret finns inte.", http.StatusNotFound)
+}
+
+func (a *app) deleteStock(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok || !a.checkToken(w, r) {
+		return
+	}
+	switch err := deleteStock(r.Context(), a.db, id); {
+	case errors.Is(err, errNoStock):
+		http.Error(w, "Värdepappret finns inte.", http.StatusNotFound)
+	case errors.Is(err, errStockHeld):
+		// Someone added a transaction since the question was shown.
+		http.Redirect(w, r, fmt.Sprintf("/aktier/%d/radera", id), http.StatusSeeOther)
+	case err != nil:
+		log.Printf("delete stock %d: %v", id, err)
+		http.Error(w, "Kunde inte radera värdepappret: "+err.Error(), http.StatusInternalServerError)
+	default:
+		log.Printf("deleted stock %d", id)
+		http.Redirect(w, r, "/aktier", http.StatusSeeOther)
+	}
 }
 
 // findDB returns the database to use: the -db flag, else dbFileName next to

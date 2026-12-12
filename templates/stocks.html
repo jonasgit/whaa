@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – värdepapper</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <div class="topline">
+    <h1>Värdepapper</h1>
+    <span class="actions"><a class="button" href="/">Portföljer</a> <a class="button primary" href="/aktier/ny">Nytt värdepapper</a></span>
+  </div>
+  <p class="sub">{{len .Stocks}} aktier, index och fonder · {{.Driver}}</p>
+
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Namn</th><th style="text-align:left">Typ</th><th style="text-align:left">Lista</th><th style="text-align:left">Bransch</th><th>Kurser</th><th>Senaste kurs</th><th>Kursdatum</th><th style="text-align:left">Finns i</th><th></th></tr></thead>
+      <tbody>
+      {{range .Stocks}}
+        <tr id="a{{.ID}}">
+          <td>{{.Namn}}{{if .Tag}}<span class="tag">{{.Tag}}</span>{{end}}{{if not .Svensk}}<span class="tag">utländsk</span>{{end}}</td>
+          <td style="text-align:left">{{.Typ}}</td>
+          <td style="text-align:left">{{if .Lista}}{{.Lista}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td style="text-align:left">{{if .Bransch}}{{.Bransch}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td>{{.Kurser}}</td>
+          <td>{{if .HarKurs}}{{kr2 .Kurs}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td>{{if .HarKurs}}{{date .KursDatum}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td style="text-align:left">{{range $i, $h := .Innehav}}{{if $i}}, {{end}}{{$h.Namn}}{{else}}<span class="muted">–</span>{{end}}</td>
+          <td><a class="button small" href="/aktier/{{.ID}}/radera">Radera</a></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>

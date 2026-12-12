@@ -9,11 +9,12 @@ import (
 )
 
 var funcs = template.FuncMap{
-	"kr":   func(f float64) string { return swedish(f, 0) },
-	"kr2":  func(f float64) string { return swedish(f, 2) },
-	"num":  formatQty,
-	"pct":  func(f float64) string { return swedish(f, 1) + " %" },
-	"date": formatDate,
+	"kr":    func(f float64) string { return swedish(f, 0) },
+	"kr2":   func(f float64) string { return swedish(f, 2) },
+	"num":   formatQty,
+	"pct":   func(f float64) string { return swedish(f, 1) + " %" },
+	"date":  formatDate,
+	"int64": func(i int) int64 { return int64(i) },
 	"sign": func(f float64) string {
 		switch {
 		case f > 0.005:

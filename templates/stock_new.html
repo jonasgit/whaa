@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – nytt värdepapper</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1>Ny aktie, index eller fond</h1>
+  <p class="sub"><a href="/aktier">Tillbaka till värdepappren</a></p>
+  <section class="card">
+    {{if .Errors}}<ul class="errors">{{range .Errors}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <form class="form" method="post" action="/aktier">
+      <input type="hidden" name="token" value="{{.Token}}">
+      <label>Namn
+        <input name="namn" value="{{.Form.Namn}}" maxlength="50" required autofocus>
+      </label>
+      <fieldset class="choices">
+        <legend>Typ</legend>
+        {{range $i, $t := .Types}}<label class="inline"><input type="radio" name="typ" value="{{$i}}"{{if eq (int64 $i) $.Form.Typ}} checked{{end}}> {{$t}}</label>{{end}}
+      </fieldset>
+      <label>Bransch
+        <select name="bransch">
+          <option value="-1">(ingen)</option>
+          {{range .Branscher}}<option value="{{.ID}}"{{if eq .ID $.Form.BranchID}} selected{{end}}>{{.Beteckning}}</option>{{end}}
+        </select>
+      </label>
+      <label>Hittas i
+        <select name="lista">
+          <option value="-1">(ingen)</option>
+          {{range .Listor}}<option value="{{.ID}}"{{if eq .ID $.Form.ListID}} selected{{end}}>{{.Beteckning}}</option>{{end}}
+        </select>
+      </label>
+      <label class="inline"><input type="checkbox" name="svensk" value="1"{{if .Form.Svensk}} checked{{end}}> Aktien är marknadsnoterad i Sverige</label>
+      <label class="inline"><input type="checkbox" name="uppdateras" value="1"{{if .Form.Uppdateras}} checked{{end}}> Kursuppgifter ska hämtas elektroniskt</label>
+      <label>Identifikation vid elektronisk uppdatering
+        <input name="tag" value="{{.Form.Tag}}" maxlength="20">
+      </label>
+      <fieldset class="choices">
+        <legend>Larma mig om kursen går över eller under (tomt eller 0 = inget larm)</legend>
+        <label>över noteringen <input name="larmupp" value="{{.Form.LarmUpp}}" inputmode="decimal" size="10"></label>
+        <label>under noteringen <input name="larmner" value="{{.Form.LarmNer}}" inputmode="decimal" size="10"></label>
+      </fieldset>
+      <label>Anteckningar
+        <textarea name="anteckningar">{{.Form.Anteckningar}}</textarea>
+      </label>
+      <div class="buttons">
+        <button class="primary" type="submit">Spara</button>
+        <a class="button" href="/aktier">Avbryt</a>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

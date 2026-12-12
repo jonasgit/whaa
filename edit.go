@@ -95,17 +95,7 @@ func createPortfolio(ctx context.Context, db *sql.DB, f PortfolioForm) (int64, e
 	if err != nil {
 		return 0, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		// The ODBC driver does not implement LastInsertId; Jet answers
-		// @@IDENTITY on the same connection.
-		var v any
-		if tx.QueryRowContext(ctx, `SELECT @@IDENTITY`).Scan(&v) == nil {
-			id = toInt(v)
-		} else {
-			id = 0
-		}
-	}
+	id := lastID(ctx, tx, res)
 	return id, tx.Commit()
 }
 

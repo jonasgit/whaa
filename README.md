@@ -2,7 +2,7 @@
 
 A small web server that shows a summary of the portfolios in the HEMAKTIE
 database (from HEMAKTIE.EXE) and opens it in the default browser. Portfolios
-can also be created and deleted, as in HEMAKTIE.EXE.
+and securities can also be created and deleted, as in HEMAKTIE.EXE.
 
 | build | reads | driver |
 |---|---|---|
@@ -92,3 +92,36 @@ HEMAKTIE.EXE, then deletes the portfolio and all its transactions:
     DELETE FROM Portföljer WHERE PortföljID = ?
 
 Here both statements run in one transaction.
+
+## Creating and deleting securities
+
+**Värdepapper** (top of the page) lists every security (`Aktier`): type,
+list, sector, number of prices, latest price and the portfolios that hold
+it.
+
+**Nytt värdepapper** has the fields of the form "Ny aktie, index eller fond"
+in HEMAKTIE.EXE: name, type (Aktie, Index, Fond, Allemansfond, Övrigt =
+`Typ` 0–4), sector and list (or none, stored as -1), "marknadsnoterad i
+Sverige" (`Svensk`), "hämtas elektroniskt" (`Uppdateras`), the identifier
+for electronic updates (`Tag`), price alarms and notes. As in the original:
+
+- an empty alarm is stored as 0, and an upper alarm (if not 0) below the
+  lower one is refused;
+- a name that another security already has (ignoring case) is refused.
+
+Reminders (`Påminnelser`) and adding new lists or sectors, which the
+original's form also does, are not supported.
+
+**Radera** works like HEMAKTIE.EXE: if `Sum(Antal)` over the security's
+transactions in all portfolios is not 0, it is refused ("Du har portföljer som
+innehåller …"). Otherwise it asks, then deletes the security and its prices:
+
+    DELETE FROM Kurser WHERE AktieID = ?
+    DELETE FROM Aktier WHERE AktieID = ?
+
+Its transactions and reminders are left, as in the original.
+
+One difference: the sum here leaves out dividend rows (`Typ` 2), where
+`Antal` is the number of shares the dividend was paid on. HEMAKTIE.EXE counts
+them, so it never deletes a security that has paid a dividend, even after it
+has all been sold.

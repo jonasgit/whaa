@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – radera värdepapper</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1>Radera värdepapper</h1>
+  <p class="sub"><a href="/aktier">Tillbaka till värdepappren</a></p>
+  <section class="card">
+    {{if .Stock.Raderbar}}
+    <p class="message">Är du säker på att du vill radera '{{.Stock.Namn}}'?
+      {{if .Stock.Kurser}}Dess {{.Stock.Kurser}} kurser raderas också.{{end}}
+      Det går inte att ångra.</p>
+    <form class="form" method="post" action="/aktier/{{.Stock.ID}}/radera">
+      <input type="hidden" name="token" value="{{.Token}}">
+      <div class="buttons">
+        <button class="danger" type="submit">Radera</button>
+        <a class="button" href="/aktier#a{{.Stock.ID}}" autofocus>Avbryt</a>
+      </div>
+    </form>
+    {{else}}
+    <p class="message">Du har portföljer som innehåller '{{.Stock.Namn}}'. Du måste ta bort alla innehav av detta värdepapper i alla portföljer innan du kan ta bort det.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Portfölj</th><th title="Summan av Antal i alla affärer utom utdelningar">Summa antal</th></tr></thead>
+      <tbody>{{range .Stock.Innehav}}<tr><td><a href="/#p{{.PortfoljID}}">{{.Namn}}</a></td><td>{{num .Antal}}</td></tr>{{end}}</tbody>
+    </table>
+    </div>
+    <div class="form"><div class="buttons"><a class="button" href="/aktier#a{{.Stock.ID}}" autofocus>Tillbaka</a></div></div>
+    {{end}}
+  </section>
+</main>
+</body>
+</html>
