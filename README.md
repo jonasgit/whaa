@@ -67,3 +67,7 @@ price is valued at its cost and marked "ingen kurs".
 
 Text from the MDB arrives from the ODBC driver as code page 1252 and is
 decoded to UTF-8, so å, ä and ö show correctly.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
