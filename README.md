@@ -195,3 +195,42 @@ As in the original, the transactions a split or bonus issue made are left.
 The original also asks "Vill du spara värdet?" when its form is closed with
 unsaved changes, and checks the price alarms after a save; neither is done
 here.
+
+## Importing from Nordnet
+
+**Importera från Nordnet** (top of the summary, and on each portfolio's
+Affärer page) reads one or more exports of "Transaktioner och notor" from
+Nordnet (the UTF-16, tab-separated CSV files Nordnet makes) into a chosen
+portfolio. HEMAKTIE.EXE has no import; the transactions are stored as its
+transaction form stores them. Nothing is saved until the preview has been
+confirmed, and then everything is saved in one database transaction.
+
+Each imported transaction starts its notes with `Nordnet-id: <Id>`. A row
+whose Id is already in the database, in any portfolio, is not imported
+again, so a newer export of the same history can be imported and only the
+new rows are added. A transaction typed in by hand counts as already
+imported when the chosen portfolio has one with the same security, type,
+date, number and price.
+
+| Nordnet | becomes |
+|---|---|
+| KÖPT, SÅLT | Köp, Sälj; Kurs is the price and Total Avgift the costs |
+| UTDELNING | Utdelning, Kurs per share; the tax rows with the same Verifikationsnummer (PRELSKATT UTD, KÄLLSKATT) are written in the notes |
+| SPLIT UTTAG VP + SPLIT INLÄGG VP | one Split with the difference in number of shares |
+| TECKNING INLÄGG VP | Nyemission at the subscription price |
+| other INLÄGG rows (INLÄGG VP, OMVANDLING, BYTE, TILLDELNING, EM) | Köp at Nordnet's Inköpsvärde per share, or 0 when it has none (shown in the preview) |
+| other UTTAG rows | Sälj at Kurs; BYTE UTTAG VP at the Inköpsvärde of its BYTE INLÄGG VP, so the cost moves to the new security |
+| TECKNING LIKVID, cash rows, cancelled rows | not imported |
+
+Amounts in another currency are converted to kronor with the row's
+Referensvalutakurs (or Växlingskurs), and the original price and rate go
+in the notes. The date is Affärsdag.
+
+A security is found by its ISIN in `Tag`, or by name, ignoring case. One
+that is not found is created as an Aktie named as in Nordnet, with the
+ISIN as `Tag` and "marknadsnoterad i Sverige" set for SE ISINs. A security
+whose ISIN changes (as at a split) keeps its name, so it stays the same
+security.
+
+The holding is not checked as with the transaction form, so a sale of
+shares bought before the export's history is imported too.

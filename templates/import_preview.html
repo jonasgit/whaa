@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – importera från Nordnet</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  {{with .Plan}}
+  <h1>Importera till {{.Portfolj}}</h1>
+  <p class="sub">{{index .Antal "ny"}} nya affärer · {{index .Antal "finns"}} finns redan · {{index .Antal "hoppar"}} hoppas över{{with index .Antal "fel"}} · {{.}} kan inte importeras{{end}}</p>
+
+  <section class="card">
+    {{if .NyaAktier}}<p class="message">Nya värdepapper som skapas: {{range $i, $n := .NyaAktier}}{{if $i}}, {{end}}<strong>{{$n}}</strong>{{end}}</p>{{end}}
+    <form class="form" method="post" action="/import/spara">
+      <input type="hidden" name="token" value="{{$.Token}}">
+      <input type="hidden" name="portfolj" value="{{.PortfoljID}}">
+      {{range $.Data}}<input type="hidden" name="data" value="{{.}}">{{end}}
+      <div class="buttons">
+        {{if index .Antal "ny"}}<button class="primary" type="submit">Importera {{index .Antal "ny"}} affärer</button>{{else}}<span class="muted">Det finns inget nytt att importera.</span>{{end}}
+        <a class="button" href="/import?portfolj={{.PortfoljID}}">Avbryt</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Datum</th><th style="text-align:left">Nordnet</th><th style="text-align:left">Värdepapper</th><th style="text-align:left">Blir</th><th>Antal</th><th>Pris</th><th>Courtage</th><th style="text-align:left">Status</th></tr></thead>
+      <tbody>
+      {{range .Items}}
+        <tr{{if ne .Status "ny"}} class="muted"{{end}}>
+          <td>{{date .Datum}}</td>
+          <td style="text-align:left">{{.NordnetTyp}}</td>
+          <td style="text-align:left">{{.Namn}}</td>
+          <td style="text-align:left">{{.TypNamn}}</td>
+          <td>{{if .TypNamn}}{{num .Antal}}{{end}}</td>
+          <td>{{if .TypNamn}}{{kr2 .Pris}}{{end}}</td>
+          <td>{{if .TypNamn}}{{kr2 .Kommission}}{{end}}</td>
+          <td style="text-align:left; white-space:normal">{{if eq .Status "ny"}}<strong>ny</strong>{{else if eq .Status "finns"}}finns redan{{else if eq .Status "hoppar"}}hoppas över{{else}}<span class="neg">kan inte importeras</span>{{end}}{{with .Info}} – {{.}}{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {{end}}
+</main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – import klar</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  {{with .Plan}}
+  <h1>Import klar</h1>
+  <section class="card">
+    <p class="message">{{$.Importerade}} affärer importerades till {{.Portfolj}}{{with index .Antal "finns"}}, {{.}} fanns redan{{end}}{{with index .Antal "hoppar"}}, {{.}} hoppades över{{end}}{{with index .Antal "fel"}}, {{.}} kunde inte importeras{{end}}.
+    {{if .NyaAktier}}<br>Nya värdepapper: {{range $i, $n := .NyaAktier}}{{if $i}}, {{end}}{{$n}}{{end}}.{{end}}</p>
+    <form class="form"><div class="buttons">
+      <a class="button primary" href="/portfoljer/{{.PortfoljID}}/affarer">Visa affärerna</a>
+      <a class="button" href="/#p{{.PortfoljID}}">Portföljer</a>
+    </div></form>
+  </section>
+  {{end}}
+</main>
+</body>
+</html>

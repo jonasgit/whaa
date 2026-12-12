@@ -10,7 +10,7 @@
 <main>
   <div class="topline">
     <h1>Affärer i {{.Namn}}</h1>
-    <span class="actions"><a class="button" href="/#p{{.ID}}">Portföljer</a> <a class="button primary" href="/affarer/ny?portfolj={{.ID}}">Ny affär</a></span>
+    <span class="actions"><a class="button" href="/#p{{.ID}}">Portföljer</a> <a class="button" href="/import?portfolj={{.ID}}">Importera från Nordnet</a> <a class="button primary" href="/affarer/ny?portfolj={{.ID}}">Ny affär</a></span>
   </div>
   <p class="sub">{{.Antal}} affärer i {{len .Aktier}} värdepapper</p>
 

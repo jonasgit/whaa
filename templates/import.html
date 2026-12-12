@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – importera från Nordnet</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1>Importera från Nordnet</h1>
+  <p class="sub"><a href="{{if .PortfoljID}}/portfoljer/{{.PortfoljID}}/affarer{{else}}/{{end}}">Tillbaka</a></p>
+  <section class="card">
+    {{if .Errors}}<ul class="errors">{{range .Errors}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <form class="form" method="post" action="/import" enctype="multipart/form-data">
+      <input type="hidden" name="token" value="{{.Token}}">
+      <label>Filer från Nordnet (Transaktioner och notor, exporterade som CSV)
+        <input type="file" name="filer" accept=".csv,.txt,text/csv" multiple required>
+      </label>
+      <label>Importera till portföljen
+        <select name="portfolj" required>
+          <option value="">(välj)</option>
+          {{range .Portfoljer}}<option value="{{.ID}}"{{if eq .ID $.PortfoljID}} selected{{end}}>{{.Beteckning}}</option>{{end}}
+        </select>
+      </label>
+      <p class="muted" style="margin:0;font-size:13px">Du får se vad som kommer att importeras innan något sparas. Affärer som redan finns i databasen importeras inte igen, så en uppdaterad fil kan importeras på nytt.</p>
+      <div class="buttons">
+        <button class="primary" type="submit">Förhandsgranska</button>
+        <a class="button" href="{{if .PortfoljID}}/portfoljer/{{.PortfoljID}}/affarer{{else}}/{{end}}">Avbryt</a>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

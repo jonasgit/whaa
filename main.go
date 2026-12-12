@@ -2,6 +2,7 @@
 // database and opens it in the default browser. Portfolios, securities and
 // transactions can be created and deleted from the page, and prices added,
 // changed and deleted, as in HEMAKTIE.EXE (see edit.go, stocks.go, transactions.go and kurser.go).
+// Transactions can also be imported from Nordnet (nordnet.go).
 //
 // 32-bit Windows builds read HEMAKTIE.MDB through the Microsoft Access ODBC
 // driver (db_odbc.go); all other builds read HEMAKTIE.sqlite (db_sqlite.go),
@@ -14,11 +15,13 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -78,6 +81,9 @@ func main() {
 	mux.HandleFunc("GET /aktier/{id}/kurser", app.serveKurser)
 	mux.HandleFunc("GET /aktier/{id}/kurser/ny", app.serveNewKurs)
 	mux.HandleFunc("POST /aktier/{id}/kurser", app.createKurs)
+	mux.HandleFunc("GET /import", app.serveImport)
+	mux.HandleFunc("POST /import", app.previewImport)
+	mux.HandleFunc("POST /import/spara", app.saveImport)
 	mux.HandleFunc("GET /kurser/{id}/andra", app.serveEditKurs)
 	mux.HandleFunc("POST /kurser/{id}/andra", app.editKurs)
 	mux.HandleFunc("GET /kurser/{id}/radera", app.serveDeleteKurs)
@@ -735,6 +741,103 @@ func (a *app) deleteKurs(w http.ResponseWriter, r *http.Request) {
 		log.Printf("deleted price %d (stock %d)", k.ID, k.AktieID)
 		http.Redirect(w, r, fmt.Sprintf("/aktier/%d/kurser", k.AktieID), http.StatusSeeOther)
 	}
+}
+
+func (a *app) renderImport(w http.ResponseWriter, r *http.Request, status int, portfolj int64, errs []string) {
+	portf, err := names(r.Context(), a.db, "Portföljer", "PortföljID")
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	a.render(w, status, "import.html", map[string]any{"Token": a.token, "Errors": errs, "PortfoljID": portfolj, "Portfoljer": portf})
+}
+
+func (a *app) serveImport(w http.ResponseWriter, r *http.Request) {
+	a.renderImport(w, r, http.StatusOK, formInt(r, "portfolj", 0), nil)
+}
+
+// importPlan plans an import of texts into the portfolio named in the
+// form, or shows the upload form again with what is wrong.
+func (a *app) importPlan(w http.ResponseWriter, r *http.Request, texts []string) (*ImportPlan, bool) {
+	portfolj := formInt(r, "portfolj", 0)
+	if len(texts) == 0 {
+		a.renderImport(w, r, http.StatusUnprocessableEntity, portfolj, []string{"Välj en eller flera filer från Nordnet."})
+		return nil, false
+	}
+	p, err := planImport(r.Context(), a.db, portfolj, texts)
+	switch {
+	case errors.Is(err, errNoPortfolio):
+		a.renderImport(w, r, http.StatusUnprocessableEntity, portfolj, []string{"Välj en portfölj."})
+		return nil, false
+	case err != nil:
+		a.renderImport(w, r, http.StatusUnprocessableEntity, portfolj, []string{"Filen kunde inte läsas: " + err.Error()})
+		return nil, false
+	}
+	return p, true
+}
+
+func (a *app) previewImport(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		a.renderImport(w, r, http.StatusBadRequest, 0, []string{"Filerna kunde inte tas emot: " + err.Error()})
+		return
+	}
+	if !a.checkToken(w, r) {
+		return
+	}
+	var texts, data []string
+	for _, fh := range r.MultipartForm.File["filer"] {
+		f, err := fh.Open()
+		if err == nil {
+			var b []byte
+			b, err = io.ReadAll(f)
+			f.Close()
+			if err == nil {
+				var t string
+				if t, err = decodeExport(b); err == nil {
+					texts = append(texts, t)
+					data = append(data, base64.StdEncoding.EncodeToString([]byte(t)))
+				}
+			}
+		}
+		if err != nil {
+			a.renderImport(w, r, http.StatusUnprocessableEntity, formInt(r, "portfolj", 0), []string{fh.Filename + ": " + err.Error()})
+			return
+		}
+	}
+	p, ok := a.importPlan(w, r, texts)
+	if !ok {
+		return
+	}
+	a.render(w, http.StatusOK, "import_preview.html", map[string]any{"Token": a.token, "Plan": p, "Data": data})
+}
+
+func (a *app) saveImport(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	var texts []string
+	for _, d := range r.PostForm["data"] {
+		b, err := base64.StdEncoding.DecodeString(d)
+		if err != nil {
+			http.Error(w, "Ogiltig begäran.", http.StatusBadRequest)
+			return
+		}
+		texts = append(texts, string(b))
+	}
+	// Plan again: the database may have changed since the preview.
+	p, ok := a.importPlan(w, r, texts)
+	if !ok {
+		return
+	}
+	n, err := runImport(r.Context(), a.db, p)
+	if err != nil {
+		log.Printf("import into portfolio %d: %v", p.PortfoljID, err)
+		http.Error(w, "Importen misslyckades, inget sparades: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	log.Printf("imported %d transactions from Nordnet into portfolio %d (%d securities created)", n, p.PortfoljID, len(p.NyaAktier))
+	a.render(w, http.StatusOK, "import_done.html", map[string]any{"Plan": p, "Importerade": n})
 }
 
 // findDB returns the database to use: the -db flag, else dbFileName next to
