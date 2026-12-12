@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite" // pure Go, no cgo: cross-compiles to win64, Windows on ARM, Linux and macOS
 )
@@ -34,6 +35,9 @@ func sqliteURI(path string) string {
 	p = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(p)
 	return "file:" + p + "?mode=rw&_pragma=busy_timeout(5000)"
 }
+
+// dateParam stores a date the way whaa2sqlite does: "2006-01-02 00:00:00".
+func dateParam(t time.Time) any { return t.Format("2006-01-02 15:04:05") }
 
 // checkText accepts any text: SQLite stores UTF-8.
 func checkText(string) error { return nil }

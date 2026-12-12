@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	_ "github.com/alexbrainman/odbc"
 )
@@ -32,6 +33,9 @@ var cp1252High = [32]rune{
 	'€', 0x81, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0x8D, 'Ž', 0x8F,
 	0x90, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0x9D, 'ž', 'Ÿ',
 }
+
+// dateParam passes a date to Jet as a DATETIME.
+func dateParam(t time.Time) any { return t }
 
 // checkText reports text that code page 1252 cannot hold: the driver would
 // store such characters as "?".

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – affärer i {{.Namn}}</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <div class="topline">
+    <h1>Affärer i {{.Namn}}</h1>
+    <span class="actions"><a class="button" href="/#p{{.ID}}">Portföljer</a> <a class="button primary" href="/affarer/ny?portfolj={{.ID}}">Ny affär</a></span>
+  </div>
+  <p class="sub">{{.Antal}} affärer i {{len .Aktier}} värdepapper</p>
+
+  {{range .Aktier}}
+  <section class="card" id="a{{.AktieID}}">
+    <header class="topline">
+      <h2>{{.Namn}}</h2>
+      <span class="meta muted">innehav {{num .Antal}}</span>
+      <span class="actions">
+        <a class="button small" href="/affarer/ny?portfolj={{$.ID}}&amp;aktie={{.AktieID}}">Ny affär</a>
+        <a class="button small" href="/portfoljer/{{$.ID}}/aktier/{{.AktieID}}/radera">Radera alla</a>
+      </span>
+    </header>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Datum</th><th style="text-align:left">Typ</th><th>Antal</th><th>Pris per styck</th><th>Omkostnader</th><th>Belopp</th><th style="text-align:left">Anteckningar</th><th></th></tr></thead>
+      <tbody>
+      {{range .Affarer}}
+        <tr id="t{{.ID}}">
+          <td>{{date .Datum}}</td>
+          <td style="text-align:left">{{.Typ}}</td>
+          <td>{{num .Antal}}</td>
+          <td>{{kr2 .Pris}}</td>
+          <td>{{kr2 .Kommission}}</td>
+          <td class="{{sign .Belopp}}">{{kr2 .Belopp}}</td>
+          <td style="text-align:left; white-space:normal">{{.Anteckning}}</td>
+          <td><a class="button small" href="/affarer/{{.ID}}/radera">Radera</a></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {{else}}
+  <section class="card"><p class="message">Inga affärer.</p></section>
+  {{end}}
+</main>
+</body>
+</html>

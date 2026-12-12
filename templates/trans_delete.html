@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – radera affär</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1>{{if .Trans}}Radera affär{{else}}Radera affärer{{end}}</h1>
+  <p class="sub"><a href="{{.Back}}">Tillbaka till affärerna</a></p>
+  <section class="card">
+    {{with .Trans}}
+    <p class="message">Är du säker på att du vill ta bort markerad affär?<br>
+      <span class="muted">{{date .Datum}} · {{.Typ}} · {{.Aktie}} · {{num .Antal}} st à {{kr2 .Pris}} kr{{if .Kommission}} · omkostnader {{kr2 .Kommission}} kr{{end}}</span></p>
+    {{else}}
+    <p class="message">Är du säker på att du vill radera alla affärer för aktien '{{.Aktie}}'?<br>
+      <span class="muted">{{.Antal}} affärer i portföljen {{.Portfolj}}.</span></p>
+    {{end}}
+    <form class="form" method="post" action="{{.Action}}">
+      <input type="hidden" name="token" value="{{.Token}}">
+      <div class="buttons">
+        <button class="danger" type="submit">Radera</button>
+        <a class="button" href="{{.Back}}" autofocus>Avbryt</a>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

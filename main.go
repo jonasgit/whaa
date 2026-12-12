@@ -1,7 +1,7 @@
 // Command hemaktie serves a summary of the portfolios in the HEMAKTIE
-// database and opens it in the default browser. Portfolios and securities
-// can be created and deleted from the page, as in HEMAKTIE.EXE (see edit.go
-// and stocks.go).
+// database and opens it in the default browser. Portfolios, securities and
+// transactions can be created and deleted from the page, as in HEMAKTIE.EXE
+// (see edit.go, stocks.go and transactions.go).
 //
 // 32-bit Windows builds read HEMAKTIE.MDB through the Microsoft Access ODBC
 // driver (db_odbc.go); all other builds read HEMAKTIE.sqlite (db_sqlite.go),
@@ -27,7 +27,9 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -73,6 +75,13 @@ func main() {
 	mux.HandleFunc("POST /aktier", app.createStock)
 	mux.HandleFunc("GET /aktier/{id}/radera", app.serveDeleteStock)
 	mux.HandleFunc("POST /aktier/{id}/radera", app.deleteStock)
+	mux.HandleFunc("GET /portfoljer/{id}/affarer", app.serveTrans)
+	mux.HandleFunc("GET /affarer/ny", app.serveNewTrans)
+	mux.HandleFunc("POST /affarer", app.createTrans)
+	mux.HandleFunc("GET /affarer/{id}/radera", app.serveDeleteTrans)
+	mux.HandleFunc("POST /affarer/{id}/radera", app.deleteTrans)
+	mux.HandleFunc("GET /portfoljer/{id}/aktier/{aktie}/radera", app.serveDeleteStockTrans)
+	mux.HandleFunc("POST /portfoljer/{id}/aktier/{aktie}/radera", app.deleteStockTrans)
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -347,6 +356,201 @@ func (a *app) deleteStock(w http.ResponseWriter, r *http.Request) {
 		log.Printf("deleted stock %d", id)
 		http.Redirect(w, r, "/aktier", http.StatusSeeOther)
 	}
+}
+
+func (a *app) dbError(w http.ResponseWriter, err error) {
+	log.Printf("database: %v", err)
+	http.Error(w, "Kunde inte läsa databasen: "+err.Error(), http.StatusInternalServerError)
+}
+
+func (a *app) serveTrans(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	p, err := loadTrans(r.Context(), a.db, id)
+	if errors.Is(err, errNoPortfolio) {
+		http.Error(w, "Portföljen finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	a.render(w, http.StatusOK, "trans.html", p)
+}
+
+// names reads id and name of every row of a table, sorted by name.
+func names(ctx context.Context, db *sql.DB, table, id string) ([]Lookup, error) {
+	var l []Lookup
+	err := query(ctx, db, fmt.Sprintf(`SELECT [%s], [Namn] FROM [%s]`, id, table), func(v []any) {
+		l = append(l, Lookup{toInt(v[0]), toString(v[1])})
+	})
+	sort.Slice(l, func(i, j int) bool { return strings.ToLower(l[i].Beteckning) < strings.ToLower(l[j].Beteckning) })
+	return l, err
+}
+
+func (a *app) renderTransForm(w http.ResponseWriter, r *http.Request, status int, f TransForm, errs []string) {
+	portf, err := names(r.Context(), a.db, "Portföljer", "PortföljID")
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	aktier, err := names(r.Context(), a.db, "Aktier", "AktieID")
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	a.render(w, status, "trans_new.html", map[string]any{
+		"Token": a.token, "Errors": errs, "Form": f, "Types": transTypes,
+		"Portfoljer": portf, "Aktier": aktier,
+	})
+}
+
+func formInt(r *http.Request, name string, def int64) int64 {
+	n, err := strconv.ParseInt(r.FormValue(name), 10, 64)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func (a *app) serveNewTrans(w http.ResponseWriter, r *http.Request) {
+	a.renderTransForm(w, r, http.StatusOK, newTransForm(formInt(r, "portfolj", 0), formInt(r, "aktie", 0)), nil)
+}
+
+func (a *app) createTrans(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	f := TransForm{
+		PortfoljID: formInt(r, "portfolj", 0), AktieID: formInt(r, "aktie", 0), Typ: formInt(r, "typ", -1),
+		Antal: r.PostFormValue("antal"), Pris: r.PostFormValue("pris"), Kommission: r.PostFormValue("kommission"),
+		Datum: r.PostFormValue("datum"), Anteckningar: r.PostFormValue("anteckningar"),
+	}
+	errs, err := f.validate(r.Context(), a.db)
+	if err != nil {
+		errs = []string{"Kunde inte läsa databasen: " + err.Error()}
+	}
+	if len(errs) > 0 {
+		a.renderTransForm(w, r, http.StatusUnprocessableEntity, f, errs)
+		return
+	}
+	id, err := createTrans(r.Context(), a.db, f)
+	if err != nil {
+		log.Printf("create transaction: %v", err)
+		a.renderTransForm(w, r, http.StatusInternalServerError, f, []string{"Kunde inte spara affären: " + err.Error()})
+		return
+	}
+	log.Printf("created transaction %d (portfolio %d, stock %d, %s %s)", id, f.PortfoljID, f.AktieID, transTypeName(f.Typ), f.Antal)
+	target := fmt.Sprintf("/portfoljer/%d/affarer#a%d", f.PortfoljID, f.AktieID)
+	if id > 0 {
+		target = fmt.Sprintf("/portfoljer/%d/affarer#t%d", f.PortfoljID, id)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (a *app) serveDeleteTrans(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	t, portfolj, err := transInfo(r.Context(), a.db, id)
+	if errors.Is(err, errNoTrans) {
+		http.Error(w, "Affären finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return
+	}
+	a.render(w, http.StatusOK, "trans_delete.html", map[string]any{
+		"Trans": t, "Token": a.token,
+		"Action": fmt.Sprintf("/affarer/%d/radera", id),
+		"Back":   fmt.Sprintf("/portfoljer/%d/affarer#t%d", portfolj, id),
+	})
+}
+
+func (a *app) deleteTrans(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok || !a.checkToken(w, r) {
+		return
+	}
+	t, portfolj, err := transInfo(r.Context(), a.db, id)
+	if err == nil {
+		err = deleteTrans(r.Context(), a.db, id)
+	}
+	if errors.Is(err, errNoTrans) {
+		http.Error(w, "Affären finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("delete transaction %d: %v", id, err)
+		http.Error(w, "Kunde inte radera affären: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	log.Printf("deleted transaction %d", id)
+	http.Redirect(w, r, fmt.Sprintf("/portfoljer/%d/affarer#a%d", portfolj, t.AktieID), http.StatusSeeOther)
+}
+
+// stockTransTarget reads the portfolio and security of a "delete all"
+// request and how many transactions it would delete.
+func (a *app) stockTransTarget(w http.ResponseWriter, r *http.Request) (p *PortfolioTrans, st *StockTrans, ok bool) {
+	pid, ok := pathID(w, r)
+	if !ok {
+		return nil, nil, false
+	}
+	aid, err := strconv.ParseInt(r.PathValue("aktie"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return nil, nil, false
+	}
+	p, err = loadTrans(r.Context(), a.db, pid)
+	if errors.Is(err, errNoPortfolio) {
+		http.Error(w, "Portföljen finns inte.", http.StatusNotFound)
+		return nil, nil, false
+	}
+	if err != nil {
+		a.dbError(w, err)
+		return nil, nil, false
+	}
+	for i := range p.Aktier {
+		if p.Aktier[i].AktieID == aid {
+			return p, &p.Aktier[i], true
+		}
+	}
+	http.Error(w, "Portföljen har inga affärer i värdepappret.", http.StatusNotFound)
+	return nil, nil, false
+}
+
+func (a *app) serveDeleteStockTrans(w http.ResponseWriter, r *http.Request) {
+	p, st, ok := a.stockTransTarget(w, r)
+	if !ok {
+		return
+	}
+	a.render(w, http.StatusOK, "trans_delete.html", map[string]any{
+		"Trans": nil, "Aktie": st.Namn, "Antal": len(st.Affarer), "Portfolj": p.Namn, "Token": a.token,
+		"Action": fmt.Sprintf("/portfoljer/%d/aktier/%d/radera", p.ID, st.AktieID),
+		"Back":   fmt.Sprintf("/portfoljer/%d/affarer#a%d", p.ID, st.AktieID),
+	})
+}
+
+func (a *app) deleteStockTrans(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	p, st, ok := a.stockTransTarget(w, r)
+	if !ok {
+		return
+	}
+	n, err := deleteStockTrans(r.Context(), a.db, p.ID, st.AktieID)
+	if err != nil {
+		log.Printf("delete transactions (portfolio %d, stock %d): %v", p.ID, st.AktieID, err)
+		http.Error(w, "Kunde inte radera affärerna: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	log.Printf("deleted %d transactions (portfolio %d, stock %d)", n, p.ID, st.AktieID)
+	http.Redirect(w, r, fmt.Sprintf("/portfoljer/%d/affarer", p.ID), http.StatusSeeOther)
 }
 
 // findDB returns the database to use: the -db flag, else dbFileName next to

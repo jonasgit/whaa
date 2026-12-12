@@ -63,6 +63,7 @@
       <h2>{{.Namn}}</h2>
       <span class="meta">{{if .Agare}}{{.Agare}} · {{end}}{{.Affarer}} affärer{{if not .SenastAffar.IsZero}}, senast {{date .SenastAffar}}{{end}}{{if .Avslutade}} · {{.Avslutade}} avslutade innehav{{end}}</span>
       <span class="right">{{kr .Varde}} kr <span class="{{sign .Orealiserat}}">({{pct .UnrealisedPct}})</span>
+        <a class="button small" href="/portfoljer/{{.ID}}/affarer">Affärer</a>
         <a class="button small" href="/portfoljer/{{.ID}}/radera" title="Radera portföljen och alla affärer i den">Radera</a></span>
     </summary>
     {{if .Innehav}}

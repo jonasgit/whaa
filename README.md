@@ -1,8 +1,9 @@
 # hemaktie
 
 A small web server that shows a summary of the portfolios in the HEMAKTIE
-database (from HEMAKTIE.EXE) and opens it in the default browser. Portfolios
-and securities can also be created and deleted, as in HEMAKTIE.EXE.
+database (from HEMAKTIE.EXE) and opens it in the default browser. Portfolios,
+securities and transactions can also be created and deleted, as in
+HEMAKTIE.EXE.
 
 | build | reads | driver |
 |---|---|---|
@@ -125,3 +126,33 @@ One difference: the sum here leaves out dividend rows (`Typ` 2), where
 `Antal` is the number of shares the dividend was paid on. HEMAKTIE.EXE counts
 them, so it never deletes a security that has paid a dividend, even after it
 has all been sold.
+
+## Creating and deleting transactions
+
+**Affärer** (on each portfolio) lists the portfolio's transactions
+(`Affärer`) per security, oldest first.
+
+**Ny affär** has the fields of the transaction form in HEMAKTIE.EXE:
+type (Köp, Sälj, Utdelning, Split, Fondemission, Nyemission = `Typ` 0–5),
+security, portfolio, number, price per share, costs (`Kommission`), date
+and notes. As in the original:
+
+- "Antalet får inte vara 0!" refuses a number of 0;
+- a sale is typed as a positive number and stored negative, and is refused
+  when the portfolio holds none of the security, or fewer than are sold;
+- an empty price or cost is stored as 0;
+- `Ikon` is 23 (buy and most others), 24 (sale, or a split that lowers the
+  number of shares) or 25 (dividend); `Realiserad` is not set.
+
+Here the number must also be above 0, except for a split, and the date is
+required. The holding a sale is checked against leaves out dividend rows,
+like the delete check for securities (HEMAKTIE.EXE counts them).
+
+**Radera** on a transaction, or **Radera alla** on a security in the
+portfolio, asks with the original's question and then runs
+
+    DELETE FROM Affärer WHERE AffärsID = ?
+    DELETE FROM Affärer WHERE PortföljID = ? AND AktieID = ?
+
+Neither checks anything first, as in the original, so a holding can go
+negative.
