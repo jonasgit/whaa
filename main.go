@@ -67,6 +67,10 @@ func main() {
 
 	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
 	app := &app{db: db, path: path, tmpl: tmpl, token: newToken()}
+	if err := checkWritable(path); err != nil {
+		app.readOnly = true
+		fmt.Fprintf(os.Stderr, "warning: %s cannot be written (%v): changes will fail. Remove its read-only attribute and restart.\n", path, err)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", app.serveSummary)
@@ -133,6 +137,21 @@ type app struct {
 	path  string
 	tmpl  *template.Template
 	token string // guards the POST forms against other web sites (CSRF)
+	// readOnly is set when the database file cannot be written. The Access
+	// driver then opens it read-only without complaint, and every change
+	// fails ("Could not delete from specified tables", "Operation must use
+	// an updateable query").
+	readOnly bool
+}
+
+// checkWritable reports whether the database file can be opened for
+// writing, without changing it.
+func checkWritable(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func newToken() string {
@@ -161,6 +180,7 @@ func (a *app) serveSummary(w http.ResponseWriter, r *http.Request) {
 	}
 	sum.DBPath = a.path
 	sum.Driver = dbFileName
+	sum.ReadOnly = a.readOnly
 	a.render(w, http.StatusOK, "summary.html", sum)
 }
 

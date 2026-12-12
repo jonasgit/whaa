@@ -69,6 +69,7 @@ func (p Portfolio) TotalResult() float64 { return p.Orealiserat + p.Realiserat +
 type Summary struct {
 	DBPath     string
 	Driver     string
+	ReadOnly   bool // the database file cannot be written
 	Generated  time.Time
 	Portfolios []Portfolio
 	Total      Portfolio

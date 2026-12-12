@@ -79,6 +79,13 @@ MIT; see [LICENSE](LICENSE).
 The database is opened for writing. Make a copy before you change it, and
 do not run HEMAKTIE.EXE on the same file at the same time.
 
+If the file is read-only (for example with the Read-only attribute set, as
+after copying it from a CD), the Access driver still opens it, but every
+change fails ("Could not delete from specified tables", "Operation must use
+an updateable query"). The program checks this at startup, warns on the
+console and says so at the top of the summary page. Remove the attribute
+and restart the program.
+
 **Ny portfölj** (top of the page) asks for the same fields as the portfolio
 form in HEMAKTIE.EXE: name, owner, address, postal address, municipality,
 personal ID number and notes. As in the original, empty fields are stored
