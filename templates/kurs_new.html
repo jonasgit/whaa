@@ -24,11 +24,21 @@
       </label>
       <div class="buttons">
         <button class="primary" type="submit">Spara</button>
-        {{if .Next}}<button type="submit" name="nasta" value="1">Spara och nästa ›</button>{{end}}
+        {{if .Next}}<button type="submit" name="nasta" value="1" id="nasta" formnovalidate>{{if .Form.Kurs}}Spara och nästa ›{{else}}Nästa ›{{end}}</button>{{end}}
         <a class="button" href="/aktier/{{.Form.AktieID}}/kurser{{if .KursID}}#k{{.KursID}}{{end}}">Avbryt</a>
       </div>
     </form>
   </section>
 </main>
+{{if .Next}}<script>
+// As in the original, the button saves and goes on while a price is typed,
+// and only goes on to the next security while none is.
+(function () {
+  var kurs = document.querySelector('input[name=kurs]'), b = document.getElementById('nasta');
+  kurs.addEventListener('input', function () {
+    b.textContent = kurs.value.trim() ? 'Spara och nästa ›' : 'Nästa ›';
+  });
+})();
+</script>{{end}}
 </body>
 </html>

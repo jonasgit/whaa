@@ -27,9 +27,12 @@ import (
 //     hand in HEMAKTIE.MDB look exactly like that.
 //   - Nothing else is checked: a second price on the same date is stored
 //     next to the first.
-//   - "&Spara och hoppa nästa >" (setting JumpNext) saves and opens the form
-//     again for the next security in the main window's list, which is
-//     sorted by name.
+//   - With the setting JumpNext (HEMAKTIE.INI) on, the save button says
+//     "&Spara och hoppa nästa >" and saves and goes on to the next security
+//     in the main window's list, which is sorted by name, keeping the date.
+//     While no price is typed it says "&Nästa >" and goes on without
+//     saving (0xd6b0). After the last security comes the first. With
+//     JumpNext off the button only saves, and "Nästa >" does nothing.
 //
 // Here the date must be a valid date and the price above 0. The original
 // accepts any number but 0, and leaves an invalid date to Jet.
@@ -138,15 +141,19 @@ func createKurs(ctx context.Context, db *sql.DB, f KursForm) (int64, error) {
 }
 
 // nextStock returns the security after id in name order, as the original's
-// main list is sorted, or 0 if id is the last.
+// main list is sorted, going from the last to the first as the original
+// does. It returns 0 if there is no other security.
 func nextStock(ctx context.Context, db *sql.DB, id int64) (int64, error) {
 	l, err := names(ctx, db, "Aktier", "AktieID")
 	if err != nil {
 		return 0, err
 	}
 	for i, s := range l {
-		if s.ID == id && i+1 < len(l) {
-			return l[i+1].ID, nil
+		if s.ID == id {
+			if next := l[(i+1)%len(l)].ID; next != id {
+				return next, nil
+			}
+			break
 		}
 	}
 	return 0, nil

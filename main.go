@@ -688,6 +688,24 @@ func (a *app) createKurs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := KursForm{AktieID: id, Datum: r.PostFormValue("datum"), Kurs: r.PostFormValue("kurs")}
+	// "Nästa" with no price goes on to the next security without saving,
+	// keeping the date if it is one, as the original's "Nästa >".
+	if r.PostFormValue("nasta") != "" && strings.TrimSpace(f.Kurs) == "" {
+		next, err := nextStock(r.Context(), a.db, id)
+		if err != nil {
+			a.dbError(w, err)
+			return
+		}
+		if next == 0 {
+			next = id
+		}
+		target := fmt.Sprintf("/aktier/%d/kurser/ny", next)
+		if d, err := time.Parse("2006-01-02", strings.TrimSpace(f.Datum)); err == nil {
+			target += "?datum=" + d.Format("2006-01-02")
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
 	if errs := f.validate(); len(errs) > 0 {
 		a.renderKursForm(w, r, http.StatusUnprocessableEntity, 0, f, errs)
 		return

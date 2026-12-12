@@ -181,8 +181,11 @@ today's date to start with, and a price. As in the original:
 - the row gets `AktieID`, `Datum`, `Kurs` and `Typ` 0 (an ordinary price);
   `Högsta`, `Lägsta` and `Volym` are left empty (NULL);
 - a second price on the same date is not refused;
-- **Spara och nästa** saves and opens the form for the next security in
-  name order, keeping the date (the original's "Spara och hoppa nästa >").
+- **Spara och nästa ›** saves and opens the form for the next security in
+  name order, keeping the date (the original's "Spara och hoppa nästa >",
+  shown when its setting JumpNext is on). While no price is typed the
+  button says **Nästa ›** and goes on to the next security without saving.
+  After the last security comes the first, as in the original.
 
 Here the price must be above 0 and the date valid. The original takes any
 number except 0 and does not check the date. The newest price (by date)

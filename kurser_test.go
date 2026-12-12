@@ -4,6 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -118,8 +123,9 @@ func TestKursFormValidate(t *testing.T) {
 func TestNextStock(t *testing.T) {
 	db := kursTestDB(t)
 	ctx := context.Background()
-	// Name order, ignoring case: astra A (11), Cloetta (12), Volvo B (10).
-	for id, want := range map[int64]int64{11: 12, 12: 10, 10: 0} {
+	// Name order, ignoring case: astra A (11), Cloetta (12), Volvo B (10),
+	// and then the first again.
+	for id, want := range map[int64]int64{11: 12, 12: 10, 10: 11, 99: 0} {
 		if got, err := nextStock(ctx, db, id); err != nil || got != want {
 			t.Errorf("after %d: %d %v, want %d", id, got, err, want)
 		}
@@ -191,5 +197,49 @@ func TestDeleteKurs(t *testing.T) {
 	}
 	if _, err := kursInfo(ctx, db, 1); !errors.Is(err, errNoKurs) {
 		t.Errorf("info: %v", err)
+	}
+}
+
+func TestCreateKursNext(t *testing.T) {
+	db := kursTestDB(t)
+	a := &app{db: db, tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")), token: "t"}
+	post := func(stock int64, v url.Values) *httptest.ResponseRecorder {
+		v.Set("token", "t")
+		r := httptest.NewRequest("POST", fmt.Sprintf("/aktier/%d/kurser", stock), strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetPathValue("id", fmt.Sprint(stock))
+		w := httptest.NewRecorder()
+		a.createKurs(w, r)
+		return w
+	}
+	count := func() (n int) {
+		if err := db.QueryRow(`SELECT COUNT(*) FROM "Kurser"`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// "Nästa" with no price: on to the next security, nothing saved; after
+	// the last security (Volvo B) comes the first (astra A).
+	w := post(10, url.Values{"datum": {"1995-07-03"}, "kurs": {" "}, "nasta": {"1"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/aktier/11/kurser/ny?datum=1995-07-03" || count() != 2 {
+		t.Errorf("skip: %d %q, %d rows", w.Code, w.Header().Get("Location"), count())
+	}
+	// With a price it saves and goes on.
+	w = post(11, url.Values{"datum": {"1995-07-03"}, "kurs": {"12,5"}, "nasta": {"1"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/aktier/12/kurser/ny?datum=1995-07-03&sparad=11" || count() != 3 {
+		t.Errorf("save and next: %d %q, %d rows", w.Code, w.Header().Get("Location"), count())
+	}
+	// "Spara" with no price is refused as before.
+	if w = post(11, url.Values{"datum": {"1995-07-03"}, "kurs": {""}}); w.Code != http.StatusUnprocessableEntity || count() != 3 {
+		t.Errorf("save without price: %d, %d rows", w.Code, count())
+	}
+	// The form names the button after the price.
+	r := httptest.NewRequest("GET", "/aktier/12/kurser/ny", nil)
+	r.SetPathValue("id", "12")
+	w = httptest.NewRecorder()
+	a.serveNewKurs(w, r)
+	if body := w.Body.String(); !strings.Contains(body, "formnovalidate>Nästa ›</button>") {
+		t.Errorf("form: %s", body)
 	}
 }
