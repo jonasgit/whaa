@@ -35,7 +35,8 @@ Put the program next to the database (or start it from the database's
 folder) and run it. It looks for the file next to the executable, then in the
 current folder. If the file is found it starts a server on a free local port
 and opens the summary in the default browser; if not, it prints where it
-looked and exits with status 1. Stop it with Ctrl+C. Reload the page to
+looked and exits with status 1. Stop it with **Avsluta** at the top of the
+summary page, or with Ctrl+C. Reload the page to
 re-read the database.
 
 | option | meaning |

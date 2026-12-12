@@ -34,6 +34,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -66,7 +67,7 @@ func main() {
 	cancel()
 
 	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
-	app := &app{db: db, path: path, tmpl: tmpl, token: newToken()}
+	app := &app{db: db, path: path, tmpl: tmpl, token: newToken(), quit: make(chan struct{})}
 	if err := checkWritable(path); err != nil {
 		app.readOnly = true
 		fmt.Fprintf(os.Stderr, "warning: %s cannot be written (%v): changes will fail. Remove its read-only attribute and restart.\n", path, err)
@@ -74,6 +75,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", app.serveSummary)
+	mux.HandleFunc("POST /avsluta", app.serveQuit)
 	mux.HandleFunc("GET /ny", app.serveNew)
 	mux.HandleFunc("POST /portfoljer", app.create)
 	mux.HandleFunc("GET /portfoljer/{id}/radera", app.serveDelete)
@@ -126,7 +128,11 @@ func main() {
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
-	<-stop
+	select {
+	case <-stop:
+	case <-app.quit:
+		log.Printf("stopped from the browser")
+	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
@@ -142,6 +148,18 @@ type app struct {
 	// fails ("Could not delete from specified tables", "Operation must use
 	// an updateable query").
 	readOnly bool
+	quit     chan struct{} // closed by "Avsluta" to stop the program
+	quitOnce sync.Once
+}
+
+// serveQuit answers "Avsluta": it says goodbye and stops the program. The
+// server finishes this response before it shuts down.
+func (a *app) serveQuit(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	a.render(w, http.StatusOK, "quit.html", nil)
+	a.quitOnce.Do(func() { close(a.quit) })
 }
 
 // checkWritable reports whether the database file can be opened for
@@ -181,6 +199,7 @@ func (a *app) serveSummary(w http.ResponseWriter, r *http.Request) {
 	sum.DBPath = a.path
 	sum.Driver = dbFileName
 	sum.ReadOnly = a.readOnly
+	sum.Token = a.token
 	a.render(w, http.StatusOK, "summary.html", sum)
 }
 

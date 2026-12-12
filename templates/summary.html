@@ -10,7 +10,7 @@
 <main>
   <div class="topline">
     <h1>Portföljöversikt</h1>
-    <span class="actions"><a class="button" href="/aktier">Värdepapper</a> <a class="button" href="/import">Importera från Nordnet</a> <a class="button primary" href="/ny">Ny portfölj</a></span>
+    <span class="actions"><a class="button" href="/aktier">Värdepapper</a> <a class="button" href="/import">Importera från Nordnet</a> <a class="button primary" href="/ny">Ny portfölj</a> <form method="post" action="/avsluta" style="display:inline"><input type="hidden" name="token" value="{{.Token}}"><button type="submit">Avsluta</button></form></span>
   </div>
   <p class="sub">{{len .Portfolios}} portföljer · {{.Driver}} · uppdaterad {{.Generated.Format "2006-01-02 15:04"}}</p>
   {{if .ReadOnly}}<ul class="errors"><li>Databasfilen {{.DBPath}} är skrivskyddad, så inga ändringar kan sparas. Ta bort skrivskyddet (Egenskaper, rutan Skrivskyddad) och starta om programmet.</li></ul>{{end}}
