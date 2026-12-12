@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – radera portfölj</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1>Radera portfölj</h1>
+  <p class="sub"><a href="/">Tillbaka till översikten</a></p>
+  <section class="card">
+    <p class="message">Du är på väg att radera portföljen '{{.Namn}}' (och alla eventuella affärer i den).
+      {{if .Affarer}}Den har {{.Affarer}} affärer.{{else}}Den har inga affärer.{{end}}
+      Det går inte att ångra.</p>
+    <form class="form" method="post" action="/portfoljer/{{.ID}}/radera">
+      <input type="hidden" name="token" value="{{.Token}}">
+      <div class="buttons">
+        <button class="danger" type="submit">Radera</button>
+        <a class="button" href="/#p{{.ID}}" autofocus>Avbryt</a>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

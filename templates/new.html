@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hemaktie – ny portfölj</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+  <h1>Ny portfölj</h1>
+  <p class="sub"><a href="/">Tillbaka till översikten</a></p>
+  <section class="card">
+    {{if .Errors}}<ul class="errors">{{range .Errors}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    <form class="form" method="post" action="/portfoljer">
+      <input type="hidden" name="token" value="{{.Token}}">
+      {{range .Fields}}
+      <label>{{.Label}}
+        {{if .Multiline}}<textarea name="{{.Name}}"{{if .Max}} maxlength="{{.Max}}"{{end}}>{{.Value}}</textarea>
+        {{else}}<input name="{{.Name}}" value="{{.Value}}"{{if .Max}} maxlength="{{.Max}}"{{end}}{{if eq .Name "namn"}} required autofocus{{end}}>{{end}}
+      </label>
+      {{end}}
+      <div class="buttons">
+        <button class="primary" type="submit">Spara</button>
+        <a class="button" href="/">Avbryt</a>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

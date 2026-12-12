@@ -1,5 +1,6 @@
 // Command hemaktie serves a summary of the portfolios in the HEMAKTIE
-// database and opens it in the default browser.
+// database and opens it in the default browser. Portfolios can be created
+// and deleted from the page, as in HEMAKTIE.EXE (see edit.go).
 //
 // 32-bit Windows builds read HEMAKTIE.MDB through the Microsoft Access ODBC
 // driver (db_odbc.go); all other builds read HEMAKTIE.sqlite (db_sqlite.go),
@@ -8,8 +9,11 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,10 +26,11 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 )
 
-//go:embed templates/summary.html
+//go:embed templates/*.html
 var templateFS embed.FS
 
 func main() {
@@ -53,12 +58,15 @@ func main() {
 	}
 	cancel()
 
-	tmpl := template.Must(template.New("summary.html").Funcs(funcs).ParseFS(templateFS, "templates/summary.html"))
+	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
+	app := &app{db: db, path: path, tmpl: tmpl, token: newToken()}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		serveSummary(w, r, db, path, tmpl)
-	})
+	mux.HandleFunc("GET /{$}", app.serveSummary)
+	mux.HandleFunc("GET /ny", app.serveNew)
+	mux.HandleFunc("POST /portfoljer", app.create)
+	mux.HandleFunc("GET /portfoljer/{id}/radera", app.serveDelete)
+	mux.HandleFunc("POST /portfoljer/{id}/radera", app.delete)
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -89,20 +97,146 @@ func main() {
 	_ = srv.Shutdown(shutdown)
 }
 
-func serveSummary(w http.ResponseWriter, r *http.Request, db *sql.DB, path string, tmpl *template.Template) {
-	sum, err := loadSummary(r.Context(), db)
+type app struct {
+	db    *sql.DB
+	path  string
+	tmpl  *template.Template
+	token string // guards the POST forms against other web sites (CSRF)
+}
+
+func newToken() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+func (a *app) render(w http.ResponseWriter, status int, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := a.tmpl.ExecuteTemplate(w, name, data); err != nil {
+		log.Printf("template %s: %v", name, err)
+	}
+}
+
+func (a *app) serveSummary(w http.ResponseWriter, r *http.Request) {
+	sum, err := loadSummary(r.Context(), a.db)
 	if err != nil {
 		log.Printf("summary: %v", err)
 		http.Error(w, "Kunde inte läsa databasen: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	sum.DBPath = path
+	sum.DBPath = a.path
 	sum.Driver = dbFileName
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	if err := tmpl.Execute(w, sum); err != nil {
-		log.Printf("template: %v", err)
+	a.render(w, http.StatusOK, "summary.html", sum)
+}
+
+// newPage is the data for new.html.
+type newPage struct {
+	Token  string
+	Errors []string
+	Fields []fieldValue
+}
+
+type fieldValue struct {
+	formField
+	Value string
+}
+
+func (a *app) newPage(f *PortfolioForm, errs []string) newPage {
+	p := newPage{Token: a.token, Errors: errs}
+	for _, fld := range portfolioFields {
+		p.Fields = append(p.Fields, fieldValue{fld, *fld.get(f)})
 	}
+	return p
+}
+
+func (a *app) serveNew(w http.ResponseWriter, r *http.Request) {
+	a.render(w, http.StatusOK, "new.html", a.newPage(&PortfolioForm{}, nil))
+}
+
+// checkToken rejects a POST that did not come from one of our own pages.
+func (a *app) checkToken(w http.ResponseWriter, r *http.Request) bool {
+	if subtle.ConstantTimeCompare([]byte(r.PostFormValue("token")), []byte(a.token)) != 1 {
+		http.Error(w, "Ogiltig begäran. Ladda om sidan och försök igen.", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+func (a *app) create(w http.ResponseWriter, r *http.Request) {
+	if !a.checkToken(w, r) {
+		return
+	}
+	var f PortfolioForm
+	for _, fld := range portfolioFields {
+		*fld.get(&f) = r.PostFormValue(fld.Name)
+	}
+	if errs := f.validate(); len(errs) > 0 {
+		a.render(w, http.StatusUnprocessableEntity, "new.html", a.newPage(&f, errs))
+		return
+	}
+	id, err := createPortfolio(r.Context(), a.db, f)
+	if err != nil {
+		log.Printf("create portfolio: %v", err)
+		a.render(w, http.StatusInternalServerError, "new.html", a.newPage(&f, []string{"Kunde inte spara portföljen: " + err.Error()}))
+		return
+	}
+	log.Printf("created portfolio %d %q", id, f.Namn)
+	target := "/"
+	if id > 0 {
+		target = fmt.Sprintf("/#p%d", id)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func portfolioID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return 0, false
+	}
+	return id, true
+}
+
+func (a *app) serveDelete(w http.ResponseWriter, r *http.Request) {
+	id, ok := portfolioID(w, r)
+	if !ok {
+		return
+	}
+	namn, affarer, err := portfolioInfo(r.Context(), a.db, id)
+	if errors.Is(err, errNoPortfolio) {
+		http.Error(w, "Portföljen finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Kunde inte läsa databasen: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.render(w, http.StatusOK, "delete.html", map[string]any{
+		"ID": id, "Namn": namn, "Affarer": affarer, "Token": a.token,
+	})
+}
+
+func (a *app) delete(w http.ResponseWriter, r *http.Request) {
+	id, ok := portfolioID(w, r)
+	if !ok || !a.checkToken(w, r) {
+		return
+	}
+	err := deletePortfolio(r.Context(), a.db, id)
+	if errors.Is(err, errNoPortfolio) {
+		http.Error(w, "Portföljen finns inte.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		log.Printf("delete portfolio %d: %v", id, err)
+		http.Error(w, "Kunde inte radera portföljen: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	log.Printf("deleted portfolio %d", id)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // findDB returns the database to use: the -db flag, else dbFileName next to

@@ -1,7 +1,8 @@
 # hemaktie
 
 A small web server that shows a summary of the portfolios in the HEMAKTIE
-database (from HEMAKTIE.EXE) and opens it in the default browser.
+database (from HEMAKTIE.EXE) and opens it in the default browser. Portfolios
+can also be created and deleted, as in HEMAKTIE.EXE.
 
 | build | reads | driver |
 |---|---|---|
@@ -71,3 +72,23 @@ decoded to UTF-8, so å, ä and ö show correctly.
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+## Creating and deleting portfolios
+
+The database is opened for writing. Make a copy before you change it, and
+do not run HEMAKTIE.EXE on the same file at the same time.
+
+**Ny portfölj** (top of the page) asks for the same fields as the portfolio
+form in HEMAKTIE.EXE: name, owner, address, postal address, municipality,
+personal ID number and notes. As in the original, empty fields are stored
+as NULL, `Datum` is left empty and `Ikon` is 0 (the default icon). The
+lengths are limited to the column sizes in `schema.jet`. The name is
+required. (HEMAKTIE.EXE accepts an empty name.)
+
+**Radera** (on each portfolio) asks first, using the same question as
+HEMAKTIE.EXE, then deletes the portfolio and all its transactions:
+
+    DELETE FROM Affärer WHERE PortföljID = ?
+    DELETE FROM Portföljer WHERE PortföljID = ?
+
+Here both statements run in one transaction.

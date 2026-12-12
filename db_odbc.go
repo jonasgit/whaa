@@ -13,9 +13,10 @@ import (
 // dbFileName is the database file looked for on 32-bit Windows.
 const dbFileName = "HEMAKTIE.MDB"
 
-// openDB opens the Access database through the (32-bit) Microsoft Access ODBC driver.
+// openDB opens the Access database for reading and writing through the
+// (32-bit) Microsoft Access ODBC driver.
 func openDB(path string) (*sql.DB, error) {
-	dsn := fmt.Sprintf("Driver={Microsoft Access Driver (*.mdb)};Dbq=%s;ReadOnly=1;", path)
+	dsn := fmt.Sprintf("Driver={Microsoft Access Driver (*.mdb)};Dbq=%s;", path)
 	db, err := sql.Open("odbc", dsn)
 	if err != nil {
 		return nil, err
@@ -30,6 +31,27 @@ func openDB(path string) (*sql.DB, error) {
 var cp1252High = [32]rune{
 	'€', 0x81, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0x8D, 'Ž', 0x8F,
 	0x90, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0x9D, 'ž', 'Ÿ',
+}
+
+// checkText reports text that code page 1252 cannot hold: the driver would
+// store such characters as "?".
+func checkText(s string) error {
+	for _, r := range s {
+		if r < 0x80 || (r >= 0xA0 && r <= 0xFF) {
+			continue
+		}
+		ok := false
+		for _, c := range cp1252High {
+			if c == r && c >= 0x100 {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return fmt.Errorf("tecknet %q kan inte sparas i databasen", r)
+		}
+	}
+	return nil
 }
 
 // decodeText decodes text the ODBC driver returns as 8-bit ANSI characters.

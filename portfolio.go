@@ -229,7 +229,12 @@ func loadSummary(ctx context.Context, db *sql.DB) (*Summary, error) {
 
 // query runs a SELECT and calls fn with the raw values of every row.
 func query(ctx context.Context, db *sql.DB, q string, fn func([]any)) error {
-	rows, err := db.QueryContext(ctx, q)
+	return queryArgs(ctx, db, q, nil, fn)
+}
+
+// queryArgs is query with ? parameters.
+func queryArgs(ctx context.Context, db *sql.DB, q string, args []any, fn func([]any)) error {
+	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return err
 	}

@@ -13,12 +13,18 @@ import (
 // dbFileName is the database file looked for on every platform except 32-bit Windows.
 const dbFileName = "HEMAKTIE.sqlite"
 
-// openDB opens the SQLite database read-only.
+// openDB opens the SQLite database for reading and writing. It does not
+// create a missing file.
 func openDB(path string) (*sql.DB, error) {
-	return sql.Open("sqlite", sqliteURI(path))
+	db, err := sql.Open("sqlite", sqliteURI(path))
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // one writer; avoids SQLITE_BUSY between our own connections
+	return db, nil
 }
 
-// sqliteURI builds a read-only SQLite URI (file:/abs/path?mode=ro) that also
+// sqliteURI builds a SQLite URI (file:/abs/path?mode=rw&...) that also
 // works for Windows paths such as C:\Data\HEMAKTIE.sqlite.
 func sqliteURI(path string) string {
 	p := filepath.ToSlash(path)
@@ -26,8 +32,11 @@ func sqliteURI(path string) string {
 		p = "/" + p // file:/C:/Data/HEMAKTIE.sqlite
 	}
 	p = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(p)
-	return "file:" + p + "?mode=ro"
+	return "file:" + p + "?mode=rw&_pragma=busy_timeout(5000)"
 }
+
+// checkText accepts any text: SQLite stores UTF-8.
+func checkText(string) error { return nil }
 
 // decodeText returns SQLite text, which is already UTF-8.
 func decodeText(b []byte) string { return string(b) }
